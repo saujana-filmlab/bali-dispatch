@@ -978,3 +978,7 @@ body[data-theme=light] .sl-customer-activity>span[data-activity=order]{backgroun
 :is(.sl-registry,.sl-stock) :is(h1,h2,h3,h4){--sl-heading:Rubik,"Bricolage Grotesque",Arial,sans-serif}
 .sl-stock-actions{display:flex;flex-wrap:wrap;gap:8px}
 .sl-stock-sync-status{font-size:13px;color:var(--light);margin:12px 0 0}
+.sl-stock-summary>.sl-stock-sales-notice{max-width:100%;min-width:0;min-height:36px;padding:6px 12px;border:1px solid var(--border);border-radius:7px;background:var(--card2);color:var(--light)}
+.sl-stock-sales-notice>svg{flex:none;color:var(--sl-hover)}
+.sl-handover>.sl-spool-sync-result{margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--field);color:var(--light);line-height:1.45}
+@media(max-width:750px){.sl-stock-summary>.sl-stock-sales-notice{grid-column:1/-1;justify-self:start}}

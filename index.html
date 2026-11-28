@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta name="dispatch-release" content="workshop-v3-spool-repeat-sync-20261128">
+<head><meta name="dispatch-release" content="workshop-v3-spool-daily-sales-20261128">
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Saujana - Darkroom Dispatch</title>
@@ -266,7 +266,7 @@ input,textarea{
       .registry-detail>div{height:auto!important}
     }
   </style>
-<link rel="stylesheet" href="/refresh/refresh.css?v=workshop-v3-spool-repeat-sync-20261128"><script src="/refresh/lucide.js"></script></head>
+<link rel="stylesheet" href="/refresh/refresh.css?v=workshop-v3-spool-daily-sales-20261128"><script src="/refresh/lucide.js"></script></head>
 <body>
 <div id="root"></div>
 <script type="text/babel" src="contact-sheet-studio.jsx?v=20261105-drive-edit"></script>
@@ -4073,7 +4073,9 @@ function StockTracker({orderStatus}) {
   const [spoolSyncBusy,setSpoolSyncBusy]=useState(false);
   const [spoolSyncStatus,setSpoolSyncStatus]=useState("");
   const [spoolSyncSnapshot,setSpoolSyncSnapshot]=useState(null);
+  const [spoolDailySales,setSpoolDailySales]=useState(null);
   const spoolSyncDay=spoolSyncSnapshot?.day;
+  const dailySales=spoolDailySales?.day===new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Makassar",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())?spoolDailySales:null;
   const spoolSyncedIds=useRef(new Set());
   async function syncSpoolSold(){
     setSpoolSyncBusy(true);
@@ -4086,6 +4088,9 @@ function StockTracker({orderStatus}) {
       setStock(current=>applySpoolSoldCounts(current,data,previous).nextStock);
       spoolSyncedIds.current=appliedIds;
       setSpoolSyncSnapshot(units||data.alreadyCounted?{day:data.day,revision:data.revision}:null);
+      const {rolls,batteries}=data.dailySales||{};
+      if([rolls,batteries].every(count=>Number.isSafeInteger(count)&&count>=0))setSpoolDailySales({day:data.day,rolls,batteries});
+      else setSpoolDailySales(null);
       const summary=units?units+" Spool "+(units===1?"unit":"units")+" ready to review across "+matched+" "+(matched===1?"item":"items")+".":data.alreadyCounted?"No new Spool sales to apply.":"No Spool sales to apply.";
       setSpoolSyncStatus(summary+(data.alreadyCounted?" "+data.alreadyCounted+" already counted today.":"")+(unmatched?" "+unmatched+" unmatched; not applied.":""));
     }catch(error){setSpoolSyncStatus(error.message||"Could not sync Spool sales.");}
@@ -4596,11 +4601,8 @@ function StockTracker({orderStatus}) {
 
   return <section className="sl-stock">
     <Toast msg={toast}/>
-    <header className="sl-page-heading"><div><span className="sl-eyebrow">Lab handover</span><h1>Stock + report</h1><p>{new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Makassar",day:"numeric",month:"long",year:"numeric"}).format(new Date())} / Bali</p></div><div className="sl-stock-actions">        <button className="sl-secondary" type="button" aria-label="Sync Spool sales" aria-busy={spoolSyncBusy} disabled={saving||refreshing||loading||spoolSyncBusy} onClick={syncSpoolSold}>
-          <RefreshIcon name="RefreshCw" size={15}/><span>{spoolSyncBusy?"Syncing":"Sync"}</span><span className="sl-spool-wordmark" aria-hidden="true"/><span>{spoolSyncBusy?"sales...":"sales"}</span>
-        </button>
-<button className="sl-secondary" onClick={loadStock} disabled={refreshing||saving||spoolSyncBusy}><RefreshIcon name="RefreshCw" size={15}/>{refreshing?"Refreshing...":"Refresh stock"}</button></div></header>
-    {spoolSyncStatus&&<p className="sl-stock-sync-status" role="status">{spoolSyncStatus}</p>}<div className="sl-stock-summary"><div><RefreshIcon name="Package" size={18}/><span><strong>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.qty)||0),0),0)}</strong> units in stock</span></div><div><RefreshIcon name="Minus" size={18}/><span><strong>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.sold)||0),0),0)}</strong> sold today</span></div><button onClick={()=>setStockView("rollcall")}><RefreshIcon name="TicketCheck" size={18}/><span><strong>{rollCallReport?.items.length||0}</strong> Roll Call redemptions</span><RefreshIcon name="ArrowRight" size={14}/></button></div>
+    <header className="sl-page-heading"><div><span className="sl-eyebrow">Lab handover</span><h1>Stock + report</h1><p>{new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Makassar",day:"numeric",month:"long",year:"numeric"}).format(new Date())} / Bali</p></div><button className="sl-secondary" onClick={loadStock} disabled={refreshing||saving||spoolSyncBusy}><RefreshIcon name="RefreshCw" size={15}/>{refreshing?"Refreshing...":"Refresh stock"}</button></header>
+    <div className="sl-stock-summary"><div><RefreshIcon name="Package" size={18}/><span><strong>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.qty)||0),0),0)}</strong> units in stock</span></div><div className={dailySales?"sl-stock-sales-notice":undefined}><RefreshIcon name={dailySales?"Film":"Minus"} size={18} aria-hidden="true"/>{dailySales?<span data-spool-daily-sales=""><strong>{dailySales.rolls}</strong> {dailySales.rolls===1?"roll":"rolls"}{dailySales.batteries>0&&<> and <strong>{dailySales.batteries}</strong> {dailySales.batteries===1?"battery":"batteries"}</>} sold today</span>:<span><strong>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.sold)||0),0),0)}</strong> sold today</span>}</div><button onClick={()=>setStockView("rollcall")}><RefreshIcon name="TicketCheck" size={18}/><span><strong>{rollCallReport?.items.length||0}</strong> Roll Call redemptions</span><RefreshIcon name="ArrowRight" size={14}/></button></div>
     <div className="sl-stock-layout">
       <div className="sl-status-column">
       {orderStatus}
@@ -4639,7 +4641,10 @@ function StockTracker({orderStatus}) {
         </section>
       </div>
       </div>
-      <aside className="sl-handover"><span className="sl-eyebrow">End of day</span><h2>Daily handover</h2><p>{new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Makassar",day:"numeric",month:"short",year:"numeric"}).format(new Date())} / Bali</p><dl><div><dt>Stock sold</dt><dd>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.sold)||0),0),0)}</dd></div><div><dt>Roll Call used</dt><dd>{rollCallReport?.items.length||0}</dd></div></dl><button className="sl-primary" disabled={saving||spoolSyncBusy} onClick={finalizeAndGenerateReport}><RefreshIcon name="Save" size={16}/>{saving?"Saving...":"Finalize + Save Report"}</button><button className="sl-secondary" disabled={copyingReport||saving} onClick={copyWhatsAppReport}><RefreshIcon name="Copy" size={16}/>{copyingReport?"Preparing...":"Copy WhatsApp"}</button>{report&&<div className="sl-report-output"><div className="sl-section-label"><h3>Saved report</h3><button className="sl-icon-button" title="Copy report" aria-label="Copy saved report" onClick={copyReport}><RefreshIcon name={copied?"Check":"Copy"} size={15}/></button></div><pre>{report}</pre></div>}</aside>
+      <aside className="sl-handover"><span className="sl-eyebrow">End of day</span><h2>Daily handover</h2><p>{new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Makassar",day:"numeric",month:"short",year:"numeric"}).format(new Date())} / Bali</p><dl><div><dt>Stock sold</dt><dd>{stock.reduce((sum,category)=>sum+(category.items||[]).filter(item=>item.visible!==false).reduce((n,item)=>n+(Number(item.sold)||0),0),0)}</dd></div><div><dt>Roll Call used</dt><dd>{rollCallReport?.items.length||0}</dd></div></dl>        <button className="sl-secondary" type="button" aria-label="Sync Spool sales" aria-busy={spoolSyncBusy} disabled={saving||refreshing||loading||spoolSyncBusy} onClick={syncSpoolSold}>
+          <RefreshIcon name="RefreshCw" size={15}/><span>{spoolSyncBusy?"Syncing":"Sync"}</span><span className="sl-spool-wordmark" aria-hidden="true"/><span>{spoolSyncBusy?"sales...":"sales"}</span>
+        </button>{spoolSyncStatus&&<p className="sl-spool-sync-result" role="status">{spoolSyncStatus}</p>}
+<button className="sl-primary" disabled={saving||spoolSyncBusy} onClick={finalizeAndGenerateReport}><RefreshIcon name="Save" size={16}/>{saving?"Saving...":"Finalize + Save Report"}</button><button className="sl-secondary" disabled={copyingReport||saving} onClick={copyWhatsAppReport}><RefreshIcon name="Copy" size={16}/>{copyingReport?"Preparing...":"Copy WhatsApp"}</button>{report&&<div className="sl-report-output"><div className="sl-section-label"><h3>Saved report</h3><button className="sl-icon-button" title="Copy report" aria-label="Copy saved report" onClick={copyReport}><RefreshIcon name={copied?"Check":"Copy"} size={15}/></button></div><pre>{report}</pre></div>}</aside>
     </div>
   </section>;
 

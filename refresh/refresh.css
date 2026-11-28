@@ -976,3 +976,5 @@ body[data-theme=light] .sl-customer-activity>span[data-activity=order]{backgroun
 }
 .sl-spool-wordmark{display:inline-block;flex:none;width:45px;height:15px;background:var(--sl-hover);mask:url('/refresh/brand/spool-wordmark.png') center/contain no-repeat}
 :is(.sl-registry,.sl-stock) :is(h1,h2,h3,h4){--sl-heading:Rubik,"Bricolage Grotesque",Arial,sans-serif}
+.sl-stock-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sl-stock-sync-status{font-size:13px;color:var(--light);margin:12px 0 0}

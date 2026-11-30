@@ -283,7 +283,7 @@ input,textarea{
 <script type="text/babel" src="contact-sheet-generator.jsx?v=contact-sheets-20261201-roll-start"></script>
 <script type="text/babel" src="roll-call.jsx?v=20261114-enrollment"></script>
 <script src="contact-sheet-label.js?v=20261105-drive-edit"></script>
-<script type="text/babel" src="delivery-editor.jsx?v=20261105-drive-edit"></script>
+<script type="text/babel" src="delivery-editor.jsx?v=20261201-replacement-save"></script>
 <script type="text/babel">
 const { useState, useEffect, useRef, useCallback } = React;
 
@@ -603,7 +603,8 @@ function normalizeScanStyle(value) {
 }
 
 function normalizeFrameFormat(value) {
-  return String(value || "full").toLowerCase() === "half" ? "half-frame" : "full-frame";
+  const format = String(value || "full").trim().toLowerCase();
+  return format === "half" || format === "half-frame" ? "half-frame" : "full-frame";
 }
 
 function validateContactSheetsForPublish(sheets) {

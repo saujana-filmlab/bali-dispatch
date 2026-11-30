@@ -357,6 +357,7 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
   if (!frames.length || signal?.aborted) return;
   const { profile, label } = rules.findProfile(catalog, filmName, bw ? 'bw' : 'color');
   const { half, pitch, opening, max, leader, slots, rows, gap, unit, stripHeight, startY } = layout;
+  const left = -max * pitch * unit / 2;
   const variant = rules.layoutForRoll(orderNumber, rollIndex);
   const timing = offsets[variant];
   const cache = new Map();
@@ -382,7 +383,6 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
       const { painter, texture } = cache.get(columns);
       const [dx, dy, tilt] = timing[row % timing.length];
       const angle = Math.max(-gap / (stripWidth * 2), Math.min(gap / (stripWidth * 2), tilt * Math.PI / 180));
-      const left = -(leader ? max * pitch * unit : stripWidth) / 2;
       const right = left + stripWidth;
       ctx.save();
       try {

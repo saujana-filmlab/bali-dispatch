@@ -91,27 +91,6 @@ function csgLoadBrandAssets() {
 // Load mandatory branding while staff completes the order form, before scans are prepared.
 csgLoadBrandAssets().catch(()=>{});
 
-function csgGrid(count, output, format) {
-  if (format === "full") {
-    if (count === 24) return output === "delivery" ? [6,4] : [3,8];
-    if (count === 36) return output === "delivery" ? [6,6] : [4,9];
-    if (count === 37) return output === "delivery" ? [6,7] : [4,10];
-  }
-  if (format === "half" && count === 72) return output === "delivery" ? [12,6] : [8,9];
-
-  const target = output === "delivery" ? (format === "full" ? 6 : 12) : (format === "full" ? 4 : 8);
-  let best = [Math.min(target, count), Math.ceil(count / Math.min(target, count))];
-  let bestScore = Infinity;
-  const limit = Math.min(format === "half" ? 14 : 10, count);
-  for (let columns = 1; columns <= limit; columns += 1) {
-    const rows = Math.ceil(count / columns);
-    const empty = columns * rows - count;
-    const score = Math.abs(columns - target) * .22 + empty / Math.max(1, count);
-    if (score < bestScore) { best = [columns, rows]; bestScore = score; }
-  }
-  return best;
-}
-
 function csgContained(ctx, image, x, y, width, height) {
   const scale = Math.min(width / image.width, height / image.height);
   const drawWidth = image.width * scale;
@@ -119,50 +98,20 @@ function csgContained(ctx, image, x, y, width, height) {
   ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
 }
 
-function csgRebate(ctx, x, y, width, height, frame, showNumber, compact) {
-  ctx.fillStyle = "#d58d22";
-  const tickWidth = compact ? 1.2 : 1.7;
-  const tickGap = compact ? 4 : 6;
-  const tickArea = Math.min(width * .34, compact ? 30 : 62);
-  for (let offset = 0; offset < tickArea; offset += tickGap) {
-    const tall = Math.round(offset / tickGap) % 3 === 0;
-    ctx.fillRect(x + offset, y + (tall ? 3 : 6), tickWidth, Math.max(2, height - (tall ? 7 : 11)));
-  }
-  if (showNumber) {
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
-    ctx.font = compact ? "700 7px Arial" : "700 10px Arial";
-    ctx.fillText(String(frame).padStart(2,"0"), x + width - 2, y + height / 2 + 1);
-    ctx.textBaseline = "alphabetic";
-  }
-}
-
-async function csgRender(canvas, frames, output, format, numbered, filmName, customerName, scanStyle, {scale=1,signal}={}) {
+async function csgRender(canvas, frames, output, format, numbered, filmName, customerName, scanStyle, {scale=1,signal,orderNumber="",rollIndex=0,bw=window.dispatchRebateReview(filmName).bw}={}) {
   const width = output === "delivery" ? 1600 : 1080;
-  const height = output === "delivery" ? 1200 : 1920;
+  const margin = output === "delivery" ? 54 : 38;
+  const header = output === "delivery" ? 132 : 260;
+  const footer = output === "delivery" ? 46 : 72;
+  const { workshopPrintLayout, drawWorkshopPrint } = await window.loadDispatchWorkshopPrint();
+  if(signal?.aborted)return;
+  const layout = workshopPrintLayout({count:frames.length,format,output,width,height:output === "delivery" ? 1200 : 1920,margin,header,footer});
+  const { height } = layout;
   canvas.width = Math.round(width*scale); canvas.height = Math.round(height*scale);
   const ctx = canvas.getContext("2d", { alpha:false, colorSpace:"srgb" });
   if(scale!==1)ctx.scale(scale,scale);
   ctx.fillStyle = "#070707"; ctx.fillRect(0,0,width,height);
-
-  const margin = output === "delivery" ? 54 : 38;
-  // Instagram places the poster identity over the upper-left of Stories.
-  // Reserve that area and start the exported Story artwork below it.
-  const header = output === "delivery" ? 132 : 260;
-  const footer = output === "delivery" ? 46 : 72;
-  const gapX = output === "delivery" ? 10 : 8;
-  const gapY = 9;
-  const rebate = output === "delivery" ? 22 : 20;
-  const [columns, rows] = csgGrid(frames.length, output, format);
   const usableWidth = width - margin * 2;
-  const areaHeight = height - header - footer;
-  const cellWidth = (usableWidth - gapX * (columns - 1)) / columns;
-  const maxHeight = (areaHeight - gapY * (rows - 1)) / rows;
-  const aspect = format === "full" ? 1.5 : 2/3;
-  const cellHeight = Math.min(maxHeight, cellWidth / aspect + rebate);
-  const imageHeight = cellHeight - rebate;
-  const gridHeight = cellHeight * rows + gapY * (rows - 1);
-  const startY = header + (areaHeight - gridHeight) / 2;
 
   const [saujana, scansauce] = await csgLoadBrandAssets();
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
@@ -184,25 +133,9 @@ async function csgRender(canvas, frames, output, format, numbered, filmName, cus
   ctx.fillText(`${frames.length} FRAMES · ${format === "half" ? "HALF FRAME" : "FULL FRAME"}`, width - margin, header - 27);
   ctx.letterSpacing = "0px";
 
-  for (let row = 0; row < rows; row += 1) {
-    const rowStart = row * columns;
-    const rowCount = Math.min(columns, frames.length - rowStart);
-    if (rowCount <= 0) break;
-    const rowWidth = rowCount * cellWidth + Math.max(0,rowCount-1) * gapX;
-    const rowX = margin + (usableWidth - rowWidth) / 2;
-    for (let column = 0; column < rowCount; column += 1) {
-      const index = rowStart + column;
-      const x = rowX + column * (cellWidth + gapX);
-      const y = startY + row * (cellHeight + gapY);
-      ctx.fillStyle = "#151515"; ctx.fillRect(x,y,cellWidth,imageHeight);
-      if(signal?.aborted)return;
-      const bitmap = await createImageBitmap(frames[index].blob);
-      try{if(signal?.aborted)return;csgContained(ctx,bitmap,x,y,cellWidth,imageHeight);}
-      finally{bitmap.close();}
-      csgRebate(ctx,x,y+imageHeight,cellWidth,rebate,index+1,numbered,cellWidth<100);
-    }
-  }
-
+  await drawWorkshopPrint(ctx, {frames,numbered,filmName,bw,orderNumber,rollIndex,width,layout,signal,
+    contain:csgContained,catalog:window.dispatchRebateCatalog,rules:window.rebateRules});
+  if(signal?.aborted)return;
   ctx.fillStyle = "#d58d22"; ctx.font = output === "delivery" ? "600 13px Arial" : "600 14px Arial";
   ctx.letterSpacing = "2.4px"; ctx.textAlign = "left";
   ctx.fillText("SAUJANA FILM LAB · BALI",margin,height-22);
@@ -276,6 +209,15 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
   const [format,setFormat] = React.useState("full");
   const [numbered,setNumbered] = React.useState(true);
   const [confirmed,setConfirmed] = React.useState(false);
+  const [bwOverrides,setBwOverrides] = React.useState({});
+  const edgeKey = (name,index) => index + ':' + String(name||'').trim().toLowerCase();
+  const reviewFilmEdge = (name,index) => window.dispatchRebateReview(name,bwOverrides[edgeKey(name,index)]);
+  const filmEdgeReview = reviewFilmEdge(filmName,selectedRoll);
+  function setFilmEdgeBw(value){
+    if(filmEdgeReview.automatic)return;
+    setBwOverrides(previous=>({...previous,[edgeKey(filmName,selectedRoll)]:value}));
+    setConfirmed(false);
+  }
   const [active,setActive] = React.useState("delivery");
   const [working,setWorking] = React.useState(false);
   const [rendered,setRendered] = React.useState(false);
@@ -321,12 +263,12 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
     const invalid=[];
     for(const [index,saved] of Object.entries(readyRolls)){
       const current=Number(index)===selectedRoll?{frames,scanStyle,format,numbered}:rollWorkspaces[index];
-      if(!current||saved.frames!==current.frames||saved.scanStyle!==current.scanStyle||saved.format!==current.format||saved.numbered!==current.numbered||saved.filmName!==availableRolls[index]||saved.customerName!==customerName)invalid.push(index);
+      if(!current||saved.frames!==current.frames||saved.scanStyle!==current.scanStyle||saved.format!==current.format||saved.numbered!==current.numbered||saved.bw!==reviewFilmEdge(availableRolls[index],Number(index)).bw||saved.orderNumber!==orderNumber||saved.filmName!==availableRolls[index]||saved.customerName!==customerName)invalid.push(index);
     }
     if(!invalid.length)return;
     setReadyRolls(previous=>{const next={...previous};invalid.forEach(index=>delete next[index]);return next;});
     invalid.forEach(index=>onSheetInvalidated?.(Number(index)));
-  },[layoutPreview,readyRolls,frames,scanStyle,format,numbered,selectedRoll,rollWorkspaces,availableRolls,customerName]);
+  },[layoutPreview,readyRolls,frames,scanStyle,format,numbered,selectedRoll,rollWorkspaces,availableRolls,customerName,bwOverrides,orderNumber]);
 
   React.useEffect(() => {
     if (linkedCustomerName) setCustomerName(linkedCustomerName);
@@ -350,26 +292,29 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
   React.useEffect(() => {
     if (!frames.length) return;
     let live = true;
+    const controller = new AbortController();
     setWorking(true);setRendered(false); setError("");
     (async()=>{
       try {
-        {
-          // Commit complete sheets together so a cancelled roll render cannot paint over the next one.
-          const delivery=document.createElement('canvas'),story=document.createElement('canvas');
-          await csgRender(delivery,frames,"delivery",format,numbered,filmName,customerName,scanStyle);
+        const delivery=document.createElement('canvas'),story=document.createElement('canvas');
+        try {
+          // Commit complete sheets together so a cancelled render cannot paint over the next roll.
+          await csgRender(delivery,frames,"delivery",format,numbered,filmName,customerName,scanStyle,{bw:filmEdgeReview.bw,signal:controller.signal,orderNumber,rollIndex:correctionRollIndex??selectedRoll});
           if(!live)return;
-          await csgRender(story,frames,"story",format,numbered,filmName,customerName,scanStyle);
+          await csgRender(story,frames,"story",format,numbered,filmName,customerName,scanStyle,{bw:filmEdgeReview.bw,signal:controller.signal,orderNumber,rollIndex:correctionRollIndex??selectedRoll});
           if(!live)return;
           for(const [target,source] of [[deliveryRef.current,delivery],[storyRef.current,story]]){
             target.width=source.width;target.height=source.height;target.getContext('2d').drawImage(source,0,0);
           }
           setRendered(true);
+        } finally {
+          delivery.width=delivery.height=story.width=story.height=0;
         }
       } catch (err) { if (live) setError(err.message || "Could not render the contact sheets."); }
       finally { if (live) setWorking(false); }
     })();
-    return ()=>{live=false;};
-  },[frames,filmName,customerName,scanStyle,format,numbered]);
+    return ()=>{live=false;controller.abort();};
+  },[frames,filmName,customerName,scanStyle,format,numbered,filmEdgeReview.bw,orderNumber,selectedRoll,correctionRollIndex]);
 
   function chooseLinkedRoll(index,afterFinalize=false) {
     if (index === selectedRoll || ((working||isPreparing||Boolean(frames.length&&!rendered))&&!afterFinalize)) return;
@@ -484,7 +429,10 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
           for(const [mode,label] of [["delivery","landscape"],["story","portrait"]]){
             const canvas=document.createElement("canvas");
             try{
-              await csgRender(canvas,prepared,mode,"full",true,group.name,customerName,"Classic");
+              const name = availableRolls[group.index] || group.name;
+              await csgRender(canvas,prepared,mode,"full",true,name,customerName,"Classic",{
+                bw:reviewFilmEdge(name,group.index).bw,orderNumber,rollIndex:correctionRollIndex??group.index
+              });
               files.push(new File([await csgCanvasBlob(canvas)],label+".jpg",{type:"image/jpeg"}));
             }finally{canvas.width=canvas.height=0;}
           }
@@ -571,7 +519,7 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
       const deliveryBlob = await csgCanvasBlob(deliveryRef.current);
       const storyBlob = await csgCanvasBlob(storyRef.current);
       setProgress("Contact sheet ready for delivery");
-      if(layoutPreview)setReadyRolls(previous=>({...previous,[selectedRoll]:{frames,scanStyle,format,numbered,filmName,customerName}}));
+      if(layoutPreview)setReadyRolls(previous=>({...previous,[selectedRoll]:{frames,scanStyle,format,numbered,filmName,customerName,bw:filmEdgeReview.bw,orderNumber}}));
       if(!mounted.current)return;
       if (onSheetsChange) onSheetsChange({
         ready:true,
@@ -603,7 +551,7 @@ function ContactSheetGenerator({ embedded=false, orderNumber="", customerName:li
   const loadedRolls=availableRolls.map((_,index)=>index).filter(index=>(index===selectedRoll?frames:rollWorkspaces[index]?.frames)?.length);
   const driveControl=driveApi&&readDriveFile?<DriveScanImport folderUrl={driveLink} rolls={availableRolls} selectedRoll={selectedRoll} excludedRolls={excludedRolls} loadedRolls={loadedRolls} api={driveApi} onImport={importDriveGroups} {...(layoutPreview&&correctionRollIndex===null?{isBlankRoll:workshopIsBlankRoll,rollNumber:workshopRollNumber,onBlankRolls:indexes=>indexes.forEach(index=>onRollInclusionChange?.(index,false))}:{})} disabled={working||isPreparing||Boolean(frames.length&&!rendered)}/>:null;
 
-  if(layoutPreview)return <ContactSheetStudio
+  if(layoutPreview)return <ContactSheetStudio filmEdgeReview={filmEdgeReview} reviewFilmEdge={reviewFilmEdge} setFilmEdgeBw={setFilmEdgeBw}
     rollIntake={rollIntake} localTrialIntake={localTrialIntake} intakeModeControl={intakeModeControl} driveTransferPanel={driveTransferPanel} driveFolderPanel={driveFolderPanel} onWorkspaceState={onWorkspaceState} onFilmNameChange={onFilmNameChange} onCustomerNameChange={onCustomerNameChange} correctionRollIndex={correctionRollIndex} recoverySample={recoverySample}
     rolls={availableRolls} selectedRoll={selectedRoll} workspaces={rollWorkspaces} frames={frames} readyRolls={readyRolls} excludedRolls={excludedRolls} driveControl={driveControl}
     intakeCounts={intakeCounts} prepareReplacement={prepareReplacement} skipSheetPreparation={skipSheetPreparation} allowIntake={Boolean(uploadTrialRolls)||!skipSheetPreparation}

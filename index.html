@@ -266,12 +266,21 @@ input,textarea{
       .registry-detail>div{height:auto!important}
     }
   </style>
-<link rel="stylesheet" href="/refresh/refresh.css?v=workshop-v3-spool-daily-sales-20261128"><script src="/refresh/lucide.js"></script></head>
+<link rel="stylesheet" href="/refresh/refresh.css?v=workshop-v3-spool-daily-sales-20261128"><script src="/refresh/lucide.js"></script>
+  <script src="contact-sheet-print.js?v=contact-sheets-20261201"></script>
+  
+  <style>
+    .sl-sheet-fields .sl-film-bw{flex-direction:row;align-items:center;gap:7px;min-height:24px;margin-top:-8px;color:var(--muted)}
+    .sl-sheet-fields .sl-film-bw input{appearance:auto;width:15px;height:15px;margin:0;padding:0;accent-color:var(--blue-l);flex:none}
+    .sl-film-bw small{color:var(--muted);font-size:11px}
+    .sl-contact .cs-stage:has(> canvas:not(.is-hidden)){aspect-ratio:auto;max-height:none}
+    .sl-contact .cs-stage canvas{height:auto;max-height:none}
+  </style></head>
 <body>
 <div id="root"></div>
-<script type="text/babel" src="contact-sheet-studio.jsx?v=20261105-drive-edit"></script>
+<script type="text/babel" src="contact-sheet-studio.jsx?v=contact-sheets-20261201"></script>
 <script type="text/babel" src="drive-scan-import.jsx?v=20261105-flow"></script>
-<script type="text/babel" src="contact-sheet-generator.jsx?v=20261105-drive-edit"></script>
+<script type="text/babel" src="contact-sheet-generator.jsx?v=contact-sheets-20261201"></script>
 <script type="text/babel" src="roll-call.jsx?v=20261114-enrollment"></script>
 <script src="contact-sheet-label.js?v=20261105-drive-edit"></script>
 <script type="text/babel" src="delivery-editor.jsx?v=20261105-drive-edit"></script>

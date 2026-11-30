@@ -84,7 +84,9 @@
      const email=details.email||'',extraEmails=details.extraEmails||[];
      const deliveryDetails={name:details.name,film:details.film,notes:details.notes,theme:details.theme,driveLink:details.driveLink};
      const recipientsChanged=email!==record.details.email||JSON.stringify(extraEmails||[])!==JSON.stringify(record.details.extraEmails||[]);
-     payload={orderNumber,revision:record.revision,requestId:crypto.randomUUID(),driveLinkConfirmed:folderChecked,details:{...deliveryDetails,date:parseDate(details.date),...(recipientsChanged?{email,extraEmails}:{})},...(changed?{uploadNonce,contactSheets:uploaded.map(({rollIndex,filmName,frameCount,scanStyle,format,deliveryUrl,storyUrl})=>({rollIndex,filmName,frameCount,scanStyle,format,deliveryUrl,storyUrl}))}:{})};pending.current=payload;
+     payload={orderNumber,revision:record.revision,requestId:crypto.randomUUID(),driveLinkConfirmed:folderChecked,details:{...deliveryDetails,date:parseDate(details.date),...(recipientsChanged?{email,extraEmails}:{})},...(changed?{uploadNonce,contactSheets:uploaded.map(({rollIndex,filmName,frameCount,scanStyle,format,deliveryUrl,storyUrl})=>({
+      rollIndex,filmName,frameCount,scanStyle:normalizeScanStyle(scanStyle),format:normalizeFrameFormat(format),deliveryUrl,storyUrl
+     }))}:{})};pending.current=payload;
     }
     setStage('Applying delivery correction');const result=await api('correctDelivery',payload);if(!result?.success)throw Error(result?.error||'Could not save this delivery.');pending.current=null;onSaved(result);
    }catch(error){setError(error.message||'Nothing was published. Please try again.');}
@@ -96,7 +98,7 @@
    <header className="delivery-editor-header"><div><h2 id="delivery-editor-title">Fix Delivery</h2><span>ORDER {orderNumber}</span></div><button type="button" aria-label="Close delivery editor" title="Close" disabled={busy} onClick={close}><RefreshIcon name="X" size={18}/></button></header>
    {record&&<nav className="delivery-editor-tabs" aria-label="Delivery editor views">{[['details','Details'],['sheets','Contact sheets'],['review','Review']].map(([key,label],index)=><button type="button" key={key} disabled={busy||labelBusy} aria-pressed={tab===key} onClick={()=>key==='review'?review():setTab(key)}><span aria-hidden="true">{String(index+1).padStart(2,'0')}</span>{label}</button>)}</nav>}
    <div className="delivery-editor-body">
-    {error&&<p className="delivery-editor-error" role="alert">{error}</p>}
+    {error&&tab!=='review'&&<p className="delivery-editor-error" role="alert">{error}</p>}
     {!details&&!error&&<p role="status">Loading saved delivery...</p>}
     {details&&tab==='details'&&<>
      {!record.hasSavedLink&&<p className="delivery-editor-warning">The original sent link was not stored. Confirm the theme and delivery date before saving.</p>}
@@ -133,7 +135,7 @@
      {!!sheets.filter(sheet=>sheet.removed).length&&<p className="delivery-editor-warning">Remove: {sheets.filter(sheet=>sheet.removed).map(sheet=>`Roll ${sheet.rollIndex+1}`).join(', ')}</p>}
     </>}
    </div>
-   <footer className="delivery-editor-footer"><span role="status">{busy?stage:labelBusy?'Correcting both sheet labels...':'Nothing changes until Apply changes.'}</span><button type="button" disabled={busy} onClick={close}>Cancel</button>{details&&(tab==='review'?<button className="delivery-editor-primary" type="button" disabled={busy||(details.driveLink.trim()!==record.details.driveLink&&!folderChecked)} onClick={save}>{busy?'Saving...':'Apply changes'}</button>:<button className="delivery-editor-primary" type="button" disabled={labelBusy} onClick={review}>Review changes</button>)}</footer>
+   <footer className="delivery-editor-footer"><span role="status" aria-atomic="true">{busy?stage:tab==='review'&&error?<><strong>Could not apply changes. </strong>{error}</>:labelBusy?'Correcting both sheet labels...':'Nothing changes until Apply changes.'}</span><button type="button" disabled={busy} onClick={close}>Cancel</button>{details&&(tab==='review'?<button className="delivery-editor-primary" type="button" disabled={busy||(details.driveLink.trim()!==record.details.driveLink&&!folderChecked)} onClick={save}>{busy?'Saving...':'Apply changes'}</button>:<button className="delivery-editor-primary" type="button" disabled={labelBusy} onClick={review}>Review changes</button>)}</footer>
   </section></div>;
  }
  window.SaujanaDeliveryEditor=Editor;

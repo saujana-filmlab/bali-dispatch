@@ -272,6 +272,65 @@ function burnedLeader(slots, bw, variant) {
   return canvas;
 }
 
+function scanBurnEdges(image) {
+  const aspect = image.width / image.height;
+  if (aspect < 1.42 || aspect > 1.60) return null;
+  const width = 128, height = 88;
+  const sample = canvasOf(width,height);
+  const ctx = sample.getContext('2d', {willReadFrequently:true});
+  ctx.drawImage(image,0,0,width,height);
+  const {data} = ctx.getImageData(0,0,width,height);
+  sample.width = sample.height = 0;
+
+  // A clipped band attached to the left edge needs a narrow, warm transition and
+  // a step back into a darker image across most of the scan's height.
+  const matches = [];
+  for (let y = 0; y < height; y++) {
+    const offset = y*width*4;
+    let end = 0;
+    while (end < width) {
+      const i = offset+end*4;
+      if (Math.min(data[i],data[i+1],data[i+2]) < 246) break;
+      end++;
+    }
+    if (end < 10 || end > 96) continue;
+    let warm = false, dark = false;
+    for (let x = end; x < end+7; x++) {
+      const i = offset+x*4;
+      warm ||= x < end+4 && data[i] >= 155 && data[i]-data[i+2] >= 32;
+      dark ||= data[i]+data[i+1]+data[i+2] < 550;
+    }
+    if (warm && dark) matches.push({y,end});
+  }
+  if (matches.length < height*.64) return null;
+  const middle = matches.map(({end}) => end).sort((a,b)=>a-b)[Math.floor(matches.length/2)];
+  const edge = matches.filter(({end}) => Math.abs(end-middle) <= 9);
+  if (edge.length < height*.64 || edge[0].y > 6 || edge.at(-1).y < height-7) return null;
+
+  return [edge[0],edge.at(-1)].map(({y,end}) => {
+    const texture = canvasOf(width,1);
+    const context = texture.getContext('2d');
+    const row = context.createImageData(width,1);
+    row.data.set(data.subarray(y*width*4,(y+1)*width*4));
+    for (let x = end; x < width; x++) row.data[x*4+3] = 255*Math.max(0,1-(x-end)/4);
+    context.putImageData(row,0,0);
+    return texture;
+  });
+}
+
+function extendScanBurn(ctx, edges, image, left, stripHeight, x, y, width, height) {
+  const scale = Math.min(width/image.width,height/image.height);
+  const photoWidth = image.width*scale, photoHeight = image.height*scale;
+  const photoX = x+(width-photoWidth)/2, photoY = y+(height-photoHeight)/2;
+  const bottom = photoY+photoHeight;
+  const overlap = photoHeight/60;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(left,0,photoX-left+overlap,stripHeight);
+  // Underlap the photograph so anti-aliasing at the join does not leave a dark seam.
+  ctx.drawImage(edges[0],photoX,0,photoWidth,photoY+overlap);
+  ctx.drawImage(edges[1],photoX,bottom-overlap,photoWidth,stripHeight-bottom+overlap);
+}
+
 function workshopPrintLayout({ count, format, output, width, height, margin, header, footer }) {
   const half = format === 'half';
   const portrait = output === 'story';
@@ -298,14 +357,19 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
   if (!frames.length || signal?.aborted) return;
   const { profile, label } = rules.findProfile(catalog, filmName, bw ? 'bw' : 'color');
   const { half, pitch, opening, max, leader, slots, rows, gap, unit, stripHeight, startY } = layout;
-  const consumerKodak = profile.edgeStyle === 'consumer-kodak';
-  const stock = { ...profile, ...(label && {edgeText:label.toUpperCase()}), ...(leader && consumerKodak && {edgeStart:0}) };
-  const firstEdgeNumber = leader && !consumerKodak ? 0 : 1;
   const variant = rules.layoutForRoll(orderNumber, rollIndex);
   const timing = offsets[variant];
-  const burn = leader ? burnedLeader(leader, bw, variant) : null;
   const cache = new Map();
+  const first = !half && !bw ? await createImageBitmap(frames[0].blob) : null;
+  let scanBurn, burn;
   try {
+    if (signal?.aborted) return;
+    scanBurn = first && scanBurnEdges(first);
+    burn = leader && !scanBurn ? burnedLeader(leader,bw,variant) : null;
+    const consumerKodak = profile.edgeStyle === 'consumer-kodak';
+    const startsAtZero = Boolean(leader || scanBurn);
+    const stock = { ...profile, ...(label && {edgeText:label.toUpperCase()}), ...(startsAtZero && consumerKodak && {edgeStart:0}) };
+    const firstEdgeNumber = startsAtZero && !consumerKodak ? 0 : 1;
     for (let row = 0; row < rows; row++) {
       if (signal?.aborted) return;
       const start = row * max, count = Math.min(max, slots - start);
@@ -339,10 +403,10 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
           // Fog covers the emulsion and rebates, not individual camera gates.
           ctx.drawImage(burn, left, 0, leaderWidth, stripHeight);
         }
-        for (let hole = 0; hole < count * (half ? 4 : 8); hole++) {
-          const x = left + (hole * 4.75 + (4.75 - 1.981) / 2) * unit;
-          painter.cutHole(ctx, x, 2.12 * unit);
-          painter.cutHole(ctx, x, 29.94 * unit);
+        // Exposure can wash out the edge print. The physical perforations are painted last.
+        for (let col = 0; col < columns; col++) {
+          const index = (half ? Math.floor(start / 2) : start - leader) + col;
+          if (index >= 0) painter.drawEdgePrint(ctx, left + col * 38 * unit, 0, index + firstEdgeNumber, stock, false, numbered);
         }
         for (let col = 0; col < count; col++) {
           const frameIndex = start + col - leader;
@@ -351,19 +415,25 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
           const w = opening * unit, h = 24 * unit;
           ctx.fillStyle = '#141315';
           ctx.fillRect(x, y, w, h);
-          const bitmap = await createImageBitmap(frames[frameIndex].blob);
-          try { if (signal?.aborted) return; contain(ctx, bitmap, x, y, w, h); }
-          finally { bitmap.close(); }
+          const bitmap = frameIndex === 0 && first ? first : await createImageBitmap(frames[frameIndex].blob);
+          try {
+            if (signal?.aborted) return;
+            if (frameIndex === 0 && scanBurn) extendScanBurn(ctx,scanBurn,bitmap,left,stripHeight,x,y,w,h);
+            contain(ctx,bitmap,x,y,w,h);
+          } finally { if (bitmap !== first) bitmap.close(); }
         }
-        for (let col = 0; col < columns; col++) {
-          const index = (half ? Math.floor(start / 2) : start - leader) + col;
-          if (index >= 0) painter.drawEdgePrint(ctx, left + col * 38 * unit, 0, index + firstEdgeNumber, stock, false, numbered);
+        for (let hole = 0; hole < count * (half ? 4 : 8); hole++) {
+          const x = left + (hole * 4.75 + (4.75 - 1.981) / 2) * unit;
+          painter.cutHole(ctx, x, 2.12 * unit);
+          painter.cutHole(ctx, x, 29.94 * unit);
         }
       } finally { ctx.restore(); }
     }
   } finally {
+    first?.close();
     for (const { texture } of cache.values()) texture.width = texture.height = 0;
     if (burn) burn.width = burn.height = 0;
+    for (const edge of scanBurn || []) edge.width = edge.height = 0;
   }
 }
 

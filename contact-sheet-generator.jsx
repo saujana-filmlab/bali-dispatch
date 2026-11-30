@@ -133,7 +133,9 @@ async function csgRender(canvas, frames, output, format, numbered, filmName, cus
   ctx.fillText(`${frames.length} FRAMES · ${format === "half" ? "HALF FRAME" : "FULL FRAME"}`, width - margin, header - 27);
   ctx.letterSpacing = "0px";
 
-  await drawWorkshopPrint(ctx, {frames,numbered,filmName,bw,orderNumber,rollIndex,width,layout,signal,
+  // The scanner numbers the roll from its tail. Start the sheet at the highest filename.
+  const orderedFrames = [...frames].sort((a,b) => CSG_COLLATOR.compare(b.name,a.name));
+  await drawWorkshopPrint(ctx, {frames:orderedFrames,numbered,filmName,bw,orderNumber,rollIndex,width,layout,signal,
     contain:csgContained,catalog:window.dispatchRebateCatalog,rules:window.rebateRules});
   if(signal?.aborted)return;
   ctx.fillStyle = "#d58d22"; ctx.font = output === "delivery" ? "600 13px Arial" : "600 14px Arial";

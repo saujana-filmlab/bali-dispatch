@@ -1,8 +1,9 @@
 function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,excludedRolls,chooseRoll,includeRoll,
   filmName,customerName,orderNumber,scanStyle,setScanStyle,format,setFormat,numbered,setNumbered,
   confirmed,setConfirmed,active,setActive,working,isPreparing,prepareCount,progress,error,
-  dragging,setDragging,prepareFolderDrop,prepare,preparePair,deliveryRef,storyRef,inputRef,folderInputRef,driveControl,onWorkspaceState,onFilmNameChange,onCustomerNameChange,intakeModeControl,driveTransferPanel,driveFolderPanel,rollIntake,localTrialIntake,intakeCounts,prepareReplacement,skipSheetPreparation,allowIntake,correctionRollIndex,recoverySample}) {
+  dragging,setDragging,prepareFolderDrop,prepare,preparePair,deliveryRef,storyRef,inputRef,folderInputRef,driveControl,onWorkspaceState,onFilmNameChange,onCustomerNameChange,intakeModeControl,driveTransferPanel,driveFolderPanel,rollIntake,localTrialIntake,intakeCounts,prepareReplacement,skipSheetPreparation,allowIntake,correctionRollIndex,recoverySample,filmEdgeReview,reviewFilmEdge,setFilmEdgeBw}) {
   const [view,setView]=React.useState('preview');
+  const reviewKey=rolls.map((name,index)=>Number(reviewFilmEdge(name,index).bw)).join('');
   const [showIntake,setShowIntake]=React.useState(false);
   const [intakeHover,setIntakeHover]=React.useState(false);
   const hoverTimer=React.useRef(null);
@@ -99,7 +100,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
         const canvas=document.createElement('canvas');
         let blob;
         try{
-          await csgRender(canvas,workspace.frames,'delivery',workspace.format,workspace.numbered,rolls[index],customerName,workspace.scanStyle,{scale:.33,signal:controller.signal});
+          await csgRender(canvas,workspace.frames,'delivery',workspace.format,workspace.numbered,rolls[index],customerName,workspace.scanStyle,{scale:.33,signal:controller.signal,bw:reviewFilmEdge(rolls[index],index).bw,orderNumber,rollIndex:correctionRollIndex??index});
           if(!live)return;
           blob=await csgCanvasBlob(canvas,.7);
         }finally{canvas.width=canvas.height=0;}
@@ -109,7 +110,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
       if(live)setThumbnails(next);
     })().catch(()=>{});
     return()=>{live=false;controller.abort();urls.forEach(url=>URL.revokeObjectURL(url));};
-  },[view,thumbnailKey,frames,workspaces]);
+  },[view,thumbnailKey,frames,workspaces,reviewKey,orderNumber,correctionRollIndex]);
   const hasScans=rolls.some((_,index)=>scanCount(index)>0);
   const summaryKey=JSON.stringify(rolls.map((name,index)=>({name,frames:scanCount(index),ready:Boolean(readyRolls[index]),blank:rollIntake.blankRolls.includes(index)})));
   React.useEffect(()=>{onWorkspaceState?.(JSON.parse(summaryKey));},[summaryKey,onWorkspaceState]);
@@ -164,6 +165,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
           {!skipSheetPreparation&&included&&scanCount(selectedRoll)>0&&<small className="sl-replace-note">Contact sheet only. Drive files stay unchanged.</small>}
           <div className="sl-sheet-fields">
             <label>Film name<input aria-label="Contact sheet film name" value={filmName} disabled={working} onChange={e=>onFilmNameChange?.(selectedRoll,e.target.value)} readOnly={!onFilmNameChange}/></label>
+            <label className="sl-film-bw"><input type="checkbox" checked={filmEdgeReview.bw} disabled={working||filmEdgeReview.automatic||!filmName.trim()} aria-description={filmEdgeReview.automatic?'Detected from film name':undefined} onChange={e=>setFilmEdgeBw(e.target.checked)}/>B&amp;W film{filmEdgeReview.automatic&&<small aria-hidden="true">Auto</small>}</label>
             <label>Customer name<input aria-label="Contact sheet customer name" value={customerName} disabled={working} onChange={e=>onCustomerNameChange?.(e.target.value)} readOnly={!onCustomerNameChange}/></label>
           </div>
           <div className="cs-settings">

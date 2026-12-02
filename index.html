@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta name="dispatch-release" content="workshop-v3-spool-daily-sales-20261128">
+<head><meta name="dispatch-release" content="workshop-v3-delivery-contact-20261202">
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Saujana - Darkroom Dispatch</title>
@@ -1529,16 +1529,11 @@ const customerChanged =
   );
 
     
-    const existingByEmail = customers.find(c =>
-  String(c.email || "").trim().toLowerCase() ===
-  String(custEmail || "").trim().toLowerCase()
-);
-
-const isNewCustomer =
-  custInput.trim() &&
-  custEmail.trim() &&
-  !selCust &&
-  !existingByEmail;
+    const customerEmailKey = String(custEmail || "").trim().toLowerCase();
+    const existingByEmail = customerEmailKey && customers.find(c =>
+      String(c.email || "").trim().toLowerCase() === customerEmailKey
+    );
+    const isNewCustomer = custInput.trim() && (customerEmailKey || custPhone.trim()) && !selCust && !existingByEmail;
 
  function clearCust() {
   setSelCust(null);
@@ -1569,10 +1564,11 @@ function findExistingOrderNumber(value) {
 }
 
 async function addCustomer() {
-  const email = custEmail.trim().toLowerCase();
+  const email = customerEmailKey;
+  const phone = custPhone.trim();
+  if (!custInput.trim() || (!email && !phone)) return;
 
-  // double check before saving
-  const exists = customers.find(c =>
+  const exists = email && customers.find(c =>
     String(c.email || "").trim().toLowerCase() === email
   );
 
@@ -1743,7 +1739,7 @@ function addRoll() {
       const id="dispatch-"+crypto.randomUUID(),customerId=selCust?.id||"";
       attempt={id,delivery,customerId,sheets,recipients:currentRecipients,variants:new Map(),
         orderPayload:{...delivery,id,orderNumberText:delivery.orderNumber,deliveryName:delivery.customerName,customerName:registryName,
-          customerId,customerEmail:currentRecipients[0]||"",extraEmails:currentRecipients.slice(1)}};
+          customerId,customerEmail:currentRecipients[0]||"",customerPhone:custPhone.trim(),extraEmails:currentRecipients.slice(1)}};
       publishAttempt.current=attempt;
     }
     const {delivery,orderPayload,sheets}=attempt,{orderNumber}=delivery;
@@ -1837,7 +1833,7 @@ function addRoll() {
         longUrl=linked.deliveryUrl;
       }
       const completed=attempt.committed||saved;
-      onOrderSaved({...completed,...delivery,contactSheets:attempt.manifest||[]},attempt.customerId);
+      onOrderSaved({...completed,...delivery,customerPhone:orderPayload.customerPhone||completed.customerPhone,contactSheets:attempt.manifest||[]},attempt.customerId);
       publishAttempt.current=null;
       setPreviewRoll(0);setDeliveryPreviewMode("page");setDeliveryPreviewOpen(false);
       setResult({id:saved.id,createdAt:completed.createdAt,customerId:attempt.customerId||saved.customerId||"",
@@ -2024,14 +2020,19 @@ Saujana Film Lab Bali`;
     !excludedRolls.includes(index) && !contactSheets.some(sheet=>sheet.rollIndex===index && sheet.filmName===roll)
   ).length;
   const isFilePreview = window.location.protocol === "file:";
+  const hasDeliveryEmail = [custEmail,...extraEmails].some(email=>String(email||"").trim());
+  const hasDeliveryPhone = /\d/.test(custPhone);
+  const hasDeliveryContact = hasDeliveryEmail || hasDeliveryPhone;
   const collectionAnswerReady = SaujanaNegativeCollection.normalize(collectNegatives) !== null;
-  const canGen = !isFilePreview && !hasDuplicateOrder && requiredDetailsReady && collectionAnswerReady && (skipContactSheets || everyRollResolved);
+  const canGen = !isFilePreview && !hasDuplicateOrder && requiredDetailsReady && hasDeliveryContact && collectionAnswerReady && (skipContactSheets || everyRollResolved);
   const publishHint = isFilePreview
     ? "Local file mode cannot upload. Open http://127.0.0.1:4174 to test publishing."
     : hasDuplicateOrder
     ? `${DUPLICATE_ORDER_MESSAGE} ${DUPLICATE_ORDER_SUFFIX_HELP}`
     : !requiredDetailsReady
     ? "Complete the order number, customer, film roll, and Drive link first."
+    : !hasDeliveryContact
+    ? "Add an email address or WhatsApp number before publishing."
     : !collectionAnswerReady
     ? "Record the customer's negatives collection answer from their submission."
     : (!skipContactSheets && !everyRollResolved)
@@ -2125,7 +2126,7 @@ Saujana Film Lab Bali`;
     const savedPrimary=Object.hasOwn(deliveryRecipients||{},"email")?deliveryRecipients.email:(o.customerEmail||customer?.email||"");
     setSavingDeliveryContact(false);setDeliveryContactError("");setCustEmail(savedPrimary);
     setExtraEmails(deliveryRecipients?.extraEmails||[]);
-    setCustPhone(customer ? (customer.phone || "") : "");
+    setCustPhone(o.customerPhone || customer?.phone || "");
     setSelCust(customer);
     
     // Split film string safely
@@ -2224,7 +2225,7 @@ Saujana Film Lab Bali`;
       <RefreshIcon name="Pencil" size={14}/>{showDeliveryName?"Use customer name":"Edit delivery name"}
     </button>
     {showDeliveryName&&<label className="sl-field">Delivery name<input value={deliveryName} onChange={e=>setDeliveryName(e.target.value)} maxLength={200} placeholder="Name on delivery page"/></label>}
-    <div className="sl-field"><label htmlFor="sl-customer-email">Customer email</label><div className="sl-email-input">
+    <div className="sl-field"><label htmlFor="sl-customer-email">Customer email <small>/ optional</small></label><div className="sl-email-input">
       <div className="sl-email-chip"><input id="sl-customer-email" type="email" value={custEmail} onChange={e=>setCustEmail(e.target.value)} placeholder="Enter customer email"/>
         {custEmail&&<button type="button" aria-label="Clear customer email" onClick={()=>setCustEmail("")}><RefreshIcon name="X" size={10}/></button>}
       </div><button type="button" className="sl-text-button" onClick={addExtraEmail}>+ Add email</button>
@@ -2283,10 +2284,10 @@ Saujana Film Lab Bali`;
         <button type="button" className="sl-delivery-copy" disabled={deliveryShareBlocked} onClick={()=>copyText(result.shortUrl,"url")}>{copied.url?"Copied":"Copy link"}</button>
       </div>
       <div className="sl-delivery-send-actions">
-        <button type="button" className="sl-delivery-gmail" aria-label="Send with Gmail" disabled={deliveryShareBlocked} onClick={sendWithGmailSignature}>
+        <button type="button" className="sl-delivery-gmail" aria-label="Send with Gmail" disabled={deliveryShareBlocked||!hasDeliveryEmail} onClick={sendWithGmailSignature}>
           Send with <img src="gmail-icon.svg" alt="" width="17" height="17"/>
         </button>
-        <button type="button" className="sl-secondary sl-delivery-whatsapp" disabled={deliveryShareBlocked} onClick={sendViaWhatsApp}>
+        <button type="button" className="sl-secondary sl-delivery-whatsapp" disabled={deliveryShareBlocked||!hasDeliveryPhone} onClick={sendViaWhatsApp}>
           <RefreshIcon name="MessageCircle" size={16}/>WhatsApp
         </button>
       </div>
@@ -2561,7 +2562,7 @@ const filtered = customers
     .slice(0,8);
 
   async function save() {
-    if (!form.name.trim()||!form.email.trim()) return;
+    if (!form.name.trim()||(!form.email.trim()&&!form.phone.trim())) return;
     setSaving(true);
     if (editing==="new") {
       await onAdd(form);
@@ -2643,7 +2644,7 @@ async function updateCustomerInfo() {
         </>}
       </div>
     </div>
-    {editing&&<div className="sl-modal-backdrop"><section className="sl-customer-editor" role="dialog" aria-modal="true" aria-labelledby="sl-customer-editor-title" onKeyDown={e=>{if(e.key==="Escape")setEditing(null)}}><header><h2 id="sl-customer-editor-title">{editing==="new"?"Add customer":"Edit customer"}</h2><button className="sl-icon-button" aria-label="Close customer editor" onClick={()=>setEditing(null)}><RefreshIcon name="X"/></button></header>{[{id:"name",label:"Name",placeholder:"Full name"},{id:"email",label:"Email",placeholder:"sample@example.test"},{id:"phone",label:"Phone / optional",placeholder:"+62 ..."}].map((field,index)=><label className="sl-field" key={field.id}>{field.label}<input autoFocus={index===0} aria-label={field.label} value={form[field.id]} onChange={e=>setForm(previous=>({...previous,[field.id]:e.target.value}))} placeholder={field.placeholder} onKeyDown={e=>{if(e.key==="Enter")save()}}/></label>)}<footer><button className="sl-secondary" onClick={()=>setEditing(null)}>Cancel</button><button className="sl-primary" disabled={saving||!form.name.trim()||!form.email.trim()} onClick={save}>{saving?"Saving...":"Save customer"}</button></footer></section></div>}
+    {editing&&<div className="sl-modal-backdrop"><section className="sl-customer-editor" role="dialog" aria-modal="true" aria-labelledby="sl-customer-editor-title" onKeyDown={e=>{if(e.key==="Escape")setEditing(null)}}><header><h2 id="sl-customer-editor-title">{editing==="new"?"Add customer":"Edit customer"}</h2><button className="sl-icon-button" aria-label="Close customer editor" onClick={()=>setEditing(null)}><RefreshIcon name="X"/></button></header>{[{id:"name",label:"Name",placeholder:"Full name"},{id:"email",label:"Email / optional",placeholder:"sample@example.test"},{id:"phone",label:"WhatsApp / phone",placeholder:"+62 ..."}].map((field,index)=><label className="sl-field" key={field.id}>{field.label}<input autoFocus={index===0} aria-label={field.label} value={form[field.id]} onChange={e=>setForm(previous=>({...previous,[field.id]:e.target.value}))} placeholder={field.placeholder} onKeyDown={e=>{if(e.key==="Enter")save()}}/></label>)}<footer><button className="sl-secondary" onClick={()=>setEditing(null)}>Cancel</button><button className="sl-primary" disabled={saving||!form.name.trim()||(!form.email.trim()&&!form.phone.trim())} onClick={save}>{saving?"Saving...":"Save customer"}</button></footer></section></div>}
   </section>;
 
 }

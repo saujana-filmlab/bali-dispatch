@@ -126,6 +126,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
       <span className="sl-step-icon">{hasScans?<RefreshIcon name="Check" size={14}/>:correctionRollIndex===null?"2":<RefreshIcon name="FolderUp" size={14}/>}</span><h2>Scan upload</h2>
       <div className="sl-scan-chips">{rolls.map((name,index)=>scanCount(index)?<span key={index}>{rollLabel(index)} {name} / {scanCount(index)}</span>:null)}</div>
       <div className="sl-intake-actions">
+        {correctionRollIndex!==null&&driveControl}
         {intakeModeControl}
         {recoverySample&&!rollIntake.hasQueue&&<button type="button" className="sl-secondary" disabled={!canDrop||loadingSample} onClick={loadSampleScans}>{loadingSample?"Loading sample scans...":"Upload 3 sample scans"}</button>}
         {(hasScans||rollIntake.hasQueue)&&allowIntake&&!driveFolderPanel&&<button className="sl-secondary" aria-expanded={showIntake||intakeHover} aria-controls={intakeDropId} onClick={()=>setShowIntake(value=>!value)}>{showIntake?"Close":"Add scans"}</button>}
@@ -151,7 +152,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
       <div className="cs-toolbar">
         <div className="cs-segments" role="tablist" aria-label="Workspace view"><button role="tab" aria-selected={view==='preview'} className={view==='preview'?'active':''} onClick={()=>setView('preview')}>Preview</button><button role="tab" aria-selected={view==='all'} className={view==='all'?'active':''} onClick={()=>setView('all')}>All rolls</button></div>
         <div className="cs-segments" aria-label="Contact sheet orientation"><button aria-pressed={active==='delivery'} className={active==='delivery'?'active':''} onClick={()=>setActive('delivery')}>Landscape</button><button aria-pressed={active==='story'} className={active==='story'?'active':''} onClick={()=>setActive('story')}>Portrait</button></div>
-        {driveControl}
+        {correctionRollIndex===null&&driveControl}
       </div>
       <div className={view==='all'?'cs-overview':'cs-overview is-hidden'}>{rolls.map((name,index)=><button type="button" key={index} className="cs-overview-roll" disabled={working} onClick={()=>select(index)}><div className="cs-overview-image">{thumbnails[index]?<img src={thumbnails[index]} alt={`${name} contact sheet`}/>:<span>{excludedRolls.includes(index)?'Skipped':'No scans yet'}</span>}</div><div><span>{String(index+1).padStart(2,'0')} / {name}</span><small>{status(index)}</small></div></button>)}</div>
       <div className={view==='preview'?'cs-editor':'cs-editor is-hidden'}>

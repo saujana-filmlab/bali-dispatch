@@ -272,12 +272,16 @@ function burnedLeader(slots, bw, variant) {
   return canvas;
 }
 
-function scanBurnEdges(image, preferredSide) {
+function scanBurnEdges(image, preferredSide, turns) {
   const aspect = image.width / image.height;
   if (aspect < 1.42 || aspect > 1.60) return null;
   const width = 128, height = 88;
   const sample = canvasOf(width,height);
   const ctx = sample.getContext('2d', {willReadFrequently:true});
+  if (turns === 2) {
+    ctx.translate(width,height);
+    ctx.rotate(Math.PI);
+  }
   ctx.drawImage(image,0,0,width,height);
   const {data} = ctx.getImageData(0,0,width,height);
   sample.width = sample.height = 0;
@@ -293,7 +297,7 @@ function findBurnTransition(data,width,height,fromLeft) {
   // Require a clipped band, a narrow warm fringe, and darker image detail
   // in a consistent position along nearly the full height of the scan.
   const column = distance => fromLeft ? distance : width-1-distance;
-  const matches = [];
+  const warmRows = [], abruptRows = [];
   for (let y = 0; y < height; y++) {
     const offset = y*width*4;
     let end = 0;
@@ -303,18 +307,25 @@ function findBurnTransition(data,width,height,fromLeft) {
       end++;
     }
     if (end < 10 || end > 96) continue;
-    let warm = false, dark = false;
+    let warm = false, dark = false, abrupt = false;
     for (let x = end; x < end+7; x++) {
       const i = offset+column(x)*4;
-      if (warm && data[i]+data[i+1]+data[i+2] < 550) dark = true;
+      const brightness = data[i]+data[i+1]+data[i+2];
+      if (warm && brightness < 550) dark = true;
+      if (x < end+4 && brightness < 550) abrupt = true;
       warm ||= x < end+4 && data[i] >= 155 && data[i]-data[i+2] >= 32;
     }
-    if (warm && dark) matches.push({y,end});
+    const fringe = warm && dark;
+    if (fringe) warmRows.push({y,end});
+    if (abrupt) abruptRows.push({y,end,fringe});
   }
-  if (matches.length < height*.64) return null;
-  const middle = matches.map(({end}) => end).sort((a,b)=>a-b)[Math.floor(matches.length/2)];
-  const edge = matches.filter(({end}) => Math.abs(end-middle) <= 9);
-  if (edge.length < height*.64 || edge[0].y > 6 || edge.at(-1).y < height-7) return null;
+  let edge = alignedBurnRows(warmRows,height,.64,9);
+  if (!edge) {
+    // A clipped, nearly straight exposure edge can lose most of its colored fringe in a scan.
+    // Require an abrupt transition across almost the whole frame and some surviving warm fringe.
+    edge = alignedBurnRows(abruptRows,height,.88,2);
+    if (!edge || edge.filter(row => row.fringe).length < height*.18) return null;
+  }
 
   return [edge[0],edge.at(-1)].map(({y,end}) => {
     const texture = canvasOf(width,1);
@@ -325,6 +336,13 @@ function findBurnTransition(data,width,height,fromLeft) {
     context.putImageData(row,0,0);
     return texture;
   });
+}
+
+function alignedBurnRows(rows,height,coverage,tolerance) {
+  if (rows.length < height*coverage) return null;
+  const middle = rows.map(({end}) => end).sort((a,b)=>a-b)[Math.floor(rows.length/2)];
+  const aligned = rows.filter(({end}) => Math.abs(end-middle) <= tolerance);
+  return aligned.length >= height*coverage && aligned[0].y <= 6 && aligned.at(-1).y >= height-7 ? aligned : null;
 }
 
 function extendScanBurn(ctx, {side,edges}, image, slotLeft, slotRight, stripHeight, x, y, width, height) {
@@ -358,7 +376,7 @@ async function prepareWorkshopPrint(frames, {bw,signal,...geometry}) {
         const bitmap = await createImageBitmap(frames[index].blob);
         const end = {bitmap,burn:null};
         ends.set(index,end);
-        if (!signal?.aborted) end.burn = scanBurnEdges(bitmap,index === 0 ? 'left' : 'right');
+        if (!signal?.aborted) end.burn = scanBurnEdges(bitmap,index === 0 ? 'left' : 'right',frames[index].turns);
       }
     }
     const hasRealBurn = [...ends.values()].some(end => end.burn);
@@ -370,13 +388,13 @@ async function prepareWorkshopPrint(frames, {bw,signal,...geometry}) {
   }
 }
 
-function workshopPrintLayout({ count, format, output, width, height, margin, header, footer, hasRealBurn = false }) {
+function workshopPrintLayout({ count, format, output, width, height, margin, header, footer, hasRealBurn = false, hideLeader = false }) {
   const half = format === 'half';
   const portrait = output === 'story';
   const pitch = half ? 19 : 38, opening = half ? 18 : 36;
   const max = (portrait ? 4 : 6) * (half ? 2 : 1);
   // Keep the same short leader in both orientations so the first strip shows more scans.
-  const leader = !half && !hasRealBurn && count >= 37 && count <= 39 ? Math.min(2, 40 - count) : 0;
+  const leader = !half && !hasRealBurn && !hideLeader && count >= 37 && count <= 39 ? Math.min(2, 40 - count) : 0;
   const slots = count + leader;
   const rows = Math.ceil(slots / max), gap = portrait ? 6 : 12;
   const first = header + 15;
@@ -451,12 +469,25 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
           const w = opening * unit, h = 24 * unit;
           ctx.fillStyle = '#141315';
           ctx.fillRect(x, y, w, h);
+          const frame = frames[frameIndex];
+          const turns = frame.turns || 0;
+          const quarterTurn = turns % 2 !== 0;
           const end = ends?.get(frameIndex);
-          const bitmap = end?.bitmap ?? await createImageBitmap(frames[frameIndex].blob);
+          const bitmap = end?.bitmap ?? await createImageBitmap(frame.blob);
           try {
             if (signal?.aborted) return;
-            if (end?.burn) extendScanBurn(ctx,end.burn,bitmap,slotLeft,slotLeft+pitch*unit,stripHeight,x,y,w,h);
-            contain(ctx,bitmap,x,y,w,h);
+            if (end?.burn && !quarterTurn) extendScanBurn(ctx,end.burn,bitmap,slotLeft,slotLeft+pitch*unit,stripHeight,x,y,w,h);
+            if (turns) {
+              const drawWidth = quarterTurn ? h : w, drawHeight = quarterTurn ? w : h;
+              ctx.save();
+              try {
+                ctx.translate(x+w/2,y+h/2);
+                ctx.rotate(turns*Math.PI/2);
+                contain(ctx,bitmap,-drawWidth/2,-drawHeight/2,drawWidth,drawHeight);
+              } finally { ctx.restore(); }
+            } else {
+              contain(ctx,bitmap,x,y,w,h);
+            }
           } finally { if (!end) bitmap.close(); }
         }
         for (let hole = 0; hole < count * (half ? 4 : 8); hole++) {

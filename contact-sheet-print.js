@@ -272,7 +272,7 @@ function burnedLeader(slots, bw, variant) {
   return canvas;
 }
 
-function scanBurnEdges(image) {
+function scanBurnEdges(image, preferredSide) {
   const aspect = image.width / image.height;
   if (aspect < 1.42 || aspect > 1.60) return null;
   const width = 128, height = 88;
@@ -282,23 +282,32 @@ function scanBurnEdges(image) {
   const {data} = ctx.getImageData(0,0,width,height);
   sample.width = sample.height = 0;
 
-  // A clipped band attached to the left edge needs a narrow, warm transition and
-  // a step back into a darker image across most of the scan's height.
+  for (const side of [preferredSide, preferredSide === 'left' ? 'right' : 'left']) {
+    const edges = findBurnTransition(data,width,height,side === 'left');
+    if (edges) return {side,edges};
+  }
+  return null;
+}
+
+function findBurnTransition(data,width,height,fromLeft) {
+  // Require a clipped band, a narrow warm fringe, and darker image detail
+  // in a consistent position along nearly the full height of the scan.
+  const column = distance => fromLeft ? distance : width-1-distance;
   const matches = [];
   for (let y = 0; y < height; y++) {
     const offset = y*width*4;
     let end = 0;
     while (end < width) {
-      const i = offset+end*4;
+      const i = offset+column(end)*4;
       if (Math.min(data[i],data[i+1],data[i+2]) < 246) break;
       end++;
     }
     if (end < 10 || end > 96) continue;
     let warm = false, dark = false;
     for (let x = end; x < end+7; x++) {
-      const i = offset+x*4;
+      const i = offset+column(x)*4;
+      if (warm && data[i]+data[i+1]+data[i+2] < 550) dark = true;
       warm ||= x < end+4 && data[i] >= 155 && data[i]-data[i+2] >= 32;
-      dark ||= data[i]+data[i+1]+data[i+2] < 550;
     }
     if (warm && dark) matches.push({y,end});
   }
@@ -312,32 +321,62 @@ function scanBurnEdges(image) {
     const context = texture.getContext('2d');
     const row = context.createImageData(width,1);
     row.data.set(data.subarray(y*width*4,(y+1)*width*4));
-    for (let x = end; x < width; x++) row.data[x*4+3] = 255*Math.max(0,1-(x-end)/4);
+    for (let x = end; x < width; x++) row.data[column(x)*4+3] = 255*Math.max(0,1-(x-end)/4);
     context.putImageData(row,0,0);
     return texture;
   });
 }
 
-function extendScanBurn(ctx, edges, image, left, stripHeight, x, y, width, height) {
+function extendScanBurn(ctx, {side,edges}, image, slotLeft, slotRight, stripHeight, x, y, width, height) {
   const scale = Math.min(width/image.width,height/image.height);
   const photoWidth = image.width*scale, photoHeight = image.height*scale;
   const photoX = x+(width-photoWidth)/2, photoY = y+(height-photoHeight)/2;
   const bottom = photoY+photoHeight;
   const overlap = photoHeight/60;
+  const photoRight = photoX+photoWidth;
   ctx.fillStyle = '#fff';
-  ctx.fillRect(left,0,photoX-left+overlap,stripHeight);
+  if (side === 'left') ctx.fillRect(slotLeft,0,photoX-slotLeft+overlap,stripHeight);
+  else ctx.fillRect(photoRight-overlap,0,slotRight-photoRight+overlap,stripHeight);
   // Underlap the photograph so anti-aliasing at the join does not leave a dark seam.
   ctx.drawImage(edges[0],photoX,0,photoWidth,photoY+overlap);
   ctx.drawImage(edges[1],photoX,bottom-overlap,photoWidth,stripHeight-bottom+overlap);
 }
 
-function workshopPrintLayout({ count, format, output, width, height, margin, header, footer }) {
+async function prepareWorkshopPrint(frames, {bw,signal,...geometry}) {
+  const ends = new Map();
+  const release = () => {
+    for (const {bitmap,burn} of ends.values()) {
+      bitmap.close();
+      for (const edge of burn?.edges || []) edge.width = edge.height = 0;
+    }
+    ends.clear();
+  };
+  try {
+    if (geometry.format === 'full' && !bw && frames.length) {
+      for (const index of new Set([0,frames.length-1])) {
+        if (signal?.aborted) break;
+        const bitmap = await createImageBitmap(frames[index].blob);
+        const end = {bitmap,burn:null};
+        ends.set(index,end);
+        if (!signal?.aborted) end.burn = scanBurnEdges(bitmap,index === 0 ? 'left' : 'right');
+      }
+    }
+    const hasRealBurn = [...ends.values()].some(end => end.burn);
+    const layout = workshopPrintLayout({...geometry,count:frames.length,hasRealBurn});
+    return {layout,ends,release};
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+function workshopPrintLayout({ count, format, output, width, height, margin, header, footer, hasRealBurn = false }) {
   const half = format === 'half';
   const portrait = output === 'story';
   const pitch = half ? 19 : 38, opening = half ? 18 : 36;
   const max = (portrait ? 4 : 6) * (half ? 2 : 1);
   // Keep the same short leader in both orientations so the first strip shows more scans.
-  const leader = !half && count >= 37 && count <= 39 ? Math.min(2, 40 - count) : 0;
+  const leader = !half && !hasRealBurn && count >= 37 && count <= 39 ? Math.min(2, 40 - count) : 0;
   const slots = count + leader;
   const rows = Math.ceil(slots / max), gap = portrait ? 6 : 12;
   const first = header + 15;
@@ -353,7 +392,7 @@ function workshopPrintLayout({ count, format, output, width, height, margin, hea
 }
 
 async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNumber, rollIndex,
-  width, layout, signal, contain, catalog, rules }) {
+  width, layout, ends, signal, contain, catalog, rules }) {
   if (!frames.length || signal?.aborted) return;
   const { profile, label } = rules.findProfile(catalog, filmName, bw ? 'bw' : 'color');
   const { half, pitch, opening, max, leader, slots, rows, gap, unit, stripHeight, startY } = layout;
@@ -361,14 +400,10 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
   const variant = rules.layoutForRoll(orderNumber, rollIndex);
   const timing = offsets[variant];
   const cache = new Map();
-  const first = !half && !bw ? await createImageBitmap(frames[0].blob) : null;
-  let scanBurn, burn;
+  const burn = leader ? burnedLeader(leader,bw,variant) : null;
   try {
-    if (signal?.aborted) return;
-    scanBurn = first && scanBurnEdges(first);
-    burn = leader && !scanBurn ? burnedLeader(leader,bw,variant) : null;
     const consumerKodak = profile.edgeStyle === 'consumer-kodak';
-    const startsAtZero = Boolean(leader || scanBurn);
+    const startsAtZero = Boolean(leader || ends?.get(0)?.burn);
     const stock = { ...profile, ...(label && {edgeText:label.toUpperCase()}), ...(startsAtZero && consumerKodak && {edgeStart:0}) };
     const firstEdgeNumber = startsAtZero && !consumerKodak ? 0 : 1;
     for (let row = 0; row < rows; row++) {
@@ -411,16 +446,18 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
         for (let col = 0; col < count; col++) {
           const frameIndex = start + col - leader;
           if (frameIndex < 0) continue;
-          const x = left + (col * pitch + (half ? .5 : 1)) * unit, y = 5.5 * unit;
+          const slotLeft = left + col*pitch*unit;
+          const x = slotLeft + (half ? .5 : 1)*unit, y = 5.5 * unit;
           const w = opening * unit, h = 24 * unit;
           ctx.fillStyle = '#141315';
           ctx.fillRect(x, y, w, h);
-          const bitmap = frameIndex === 0 && first ? first : await createImageBitmap(frames[frameIndex].blob);
+          const end = ends?.get(frameIndex);
+          const bitmap = end?.bitmap ?? await createImageBitmap(frames[frameIndex].blob);
           try {
             if (signal?.aborted) return;
-            if (frameIndex === 0 && scanBurn) extendScanBurn(ctx,scanBurn,bitmap,left,stripHeight,x,y,w,h);
+            if (end?.burn) extendScanBurn(ctx,end.burn,bitmap,slotLeft,slotLeft+pitch*unit,stripHeight,x,y,w,h);
             contain(ctx,bitmap,x,y,w,h);
-          } finally { if (bitmap !== first) bitmap.close(); }
+          } finally { if (!end) bitmap.close(); }
         }
         for (let hole = 0; hole < count * (half ? 4 : 8); hole++) {
           const x = left + (hole * 4.75 + (4.75 - 1.981) / 2) * unit;
@@ -430,10 +467,8 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
       } finally { ctx.restore(); }
     }
   } finally {
-    first?.close();
     for (const { texture } of cache.values()) texture.width = texture.height = 0;
     if (burn) burn.width = burn.height = 0;
-    for (const edge of scanBurn || []) edge.width = edge.height = 0;
   }
 }
 
@@ -501,6 +536,6 @@ async function drawWorkshopPrint(ctx, { frames, numbered, filmName, bw, orderNum
 
 window.dispatchRebateCatalog = [{"id":"gold-200","name":"Kodak Gold 200","edgeText":"GB 200-7 KODAK","dx":[96,12],"codeReference":"Registry example; edge print reconstructed from the Saujana GB 200-7 sample","base":[27,22,19],"edgeInk":"#d69b55","grain":1.2},{"id":"portra-400","name":"Kodak Portra 400","edgeText":"KODAK PORTRA 400","dx":[95,14],"codeReference":"Portra 400 strip independently decoded in Pakon F-X35 Reference, DX Barcode","base":[24,22,21],"edgeInk":"#d78d42","grain":0.65},{"id":"hp5-plus","name":"Ilford HP5 Plus","edgeText":"ILFORD HP5 PLUS","referenceOnly":true,"dx":[109,9],"codeReference":"2008 I3A Ilford list","base":[27,27,28],"edgeInk":"#b5b6b4","grain":0.8,"monochromeDemo":true},{"id":"fuji-400","name":"Fuji Superia X-TRA 400","edgeText":"H74","dx":[39,2],"codeReference":"DX example documented for Superia X-TRA 400 CH23; striped edge artwork follows the Saujana H74 sample, not an assertion that its code is identical","base":[24,23,22],"edgeInk":"#c2a269","grain":0.95,"stripes":["#aa5354","#708756"]},{"id":"colorplus-200","name":"Kodak ColorPlus 200","edgeText":"KODAK 200-8","edgeStyle":"consumer-kodak","dx":[79,6],"codeReference":"The Big Film Database Color Plus 200 Colorplus; visual positioning from sample and Capa","base":[25,23,22],"edgeInk":"#d68d40","grain":0.85},{"id":"ultramax-400","name":"Kodak UltraMax 400","edgeText":"KODAK GC 400","edgeStyle":"consumer-kodak","dx":[95,7],"codeReference":"The Big Film Database Kodak ULTRA MAX 400 Film GC400; visual positioning from sample and Capa","base":[24,23,23],"edgeInk":"#d08a37","grain":0.8},{"id":"xp2-super","name":"Ilford XP2 Super","edgeText":"ILFORD XP2 SUPER","edgeStyle":"ilford-xp2","dx":[110,4],"codeReference":"2008 I3A Harman list; visual positioning from sample and Capa","base":[25,25,26],"edgeInk":"#dad7d1","grain":0.85,"monochromeDemo":true},{"id":"fuji-200","name":"Fuji 200","edgeText":"FUJI 200","edgeStyle":"fuji-200","dx":[39,1],"codeReference":"Fujifilm C200 bulletin CA24; Fuji 200 label follows Saujana sample direction","base":[24,23,22],"edgeInk":"#c1a372","grain":0.85,"stripes":["#aa5354","#708756"]},{"base":[26,26,27],"edgeInk":"#c1c1bc","grain":0.82,"monochromeDemo":true,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"kentmere-400","name":"Kentmere Pan 400","edgeText":"K 400","referenceOnly":true,"template":"simple-bw"},{"base":[26,23,21],"edgeInk":"#d09857","grain":0.72,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"generic-color","name":"Generic Colour","edgeText":"COLOUR NEGATIVE","template":"simple-color","customizable":true},{"base":[26,26,27],"edgeInk":"#c1c1bc","grain":0.82,"monochromeDemo":true,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"generic-bw","name":"Generic B&W","edgeText":"B&W NEGATIVE","template":"simple-bw","customizable":true},{"base":[27,23,20],"edgeInk":"#d79554","grain":0.85,"mark":{"family":"Edge Grotesk","browserFamily":"Arial, sans-serif","weight":700,"x":9.1,"y":1.82,"size":1.72,"max":26},"id":"generic-kodak","name":"Generic Kodak Style","edgeText":"KODAK","template":"simple-kodak","customizable":true},{"base":[24,24,22],"edgeInk":"#bba47a","grain":0.87,"stripes":["#aa5354","#708756"],"mark":{"family":"Edge DIN","browserFamily":"Bahnschrift, sans-serif","weight":700,"x":11,"y":1.82,"size":1.44,"max":24},"id":"generic-fuji","name":"Generic Fuji Style","edgeText":"FUJI","template":"simple-fuji","customizable":true},{"base":[24,24,25],"edgeInk":"#d3d1cb","grain":0.8,"monochromeDemo":true,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":5.8,"y":1.84,"size":1.71,"max":29,"spacing":0.28},"id":"generic-ilford","name":"Generic Ilford Style","edgeText":"ILFORD","template":"simple-ilford","customizable":true},{"base":[26,23,21],"edgeInk":"#d09857","grain":0.72,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"blank","name":"Blank Edge","template":"simple-color","unmarked":true},{"base":[27,23,20],"edgeInk":"#d79554","grain":0.85,"mark":{"family":"Edge Grotesk","browserFamily":"Arial, sans-serif","weight":700,"x":9.1,"y":1.82,"size":1.72,"max":26},"id":"portra-160","name":"Kodak Portra 160","template":"simple-kodak","edgeText":"KODAK PORTRA 160"},{"base":[27,23,20],"edgeInk":"#d79554","grain":0.85,"mark":{"family":"Edge Grotesk","browserFamily":"Arial, sans-serif","weight":700,"x":9.1,"y":1.82,"size":1.72,"max":26},"id":"portra-800","name":"Kodak Portra 800","template":"simple-kodak","edgeText":"KODAK PORTRA 800"},{"base":[27,23,20],"edgeInk":"#d79554","grain":0.85,"mark":{"family":"Edge Grotesk","browserFamily":"Arial, sans-serif","weight":700,"x":9.1,"y":1.82,"size":1.72,"max":26},"id":"kodacolor-100","name":"Kodacolor 100","template":"simple-kodak","edgeText":"KODACOLOR 100"},{"base":[26,23,21],"edgeInk":"#d09857","grain":0.72,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"lucky-c200","name":"Lucky Color 200","template":"simple-color","edgeText":"LUCKY COLOR 200"},{"base":[26,23,21],"edgeInk":"#d09857","grain":0.72,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"lucky-c400","name":"Lucky Color 400","template":"simple-color","edgeText":"LUCKY COLOR 400"},{"base":[26,26,27],"edgeInk":"#c1c1bc","grain":0.82,"monochromeDemo":true,"mark":{"family":"Edge Ilford","browserFamily":"Consolas, monospace","weight":700,"x":12.6,"y":1.7,"size":1.45,"max":24},"id":"tri-x-400","name":"Kodak Tri-X 400 (TX400)","template":"simple-bw","edgeText":"KODAK TRI-X 400 (TX400)"}];
 window.dispatchRebateReview = (name, bw) => window.rebateRules.reviewFilm(window.dispatchRebateCatalog, name, bw);
-window.loadDispatchWorkshopPrint = () => ({ workshopPrintLayout, drawWorkshopPrint });
+window.loadDispatchWorkshopPrint = () => ({ workshopPrintLayout, prepareWorkshopPrint, drawWorkshopPrint });
 
 })();

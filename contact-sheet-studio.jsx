@@ -1,7 +1,7 @@
 function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,excludedRolls,chooseRoll,includeRoll,
   filmName,customerName,orderNumber,scanStyle,setScanStyle,format,setFormat,numbered,setNumbered,
   confirmed,setConfirmed,active,setActive,working,isPreparing,prepareCount,progress,error,
-  dragging,setDragging,prepareFolderDrop,prepare,preparePair,deliveryRef,storyRef,inputRef,folderInputRef,driveControl,onWorkspaceState,onFilmNameChange,onCustomerNameChange,intakeModeControl,driveTransferPanel,driveFolderPanel,rollIntake,localTrialIntake,intakeCounts,prepareReplacement,skipSheetPreparation,allowIntake,correctionRollIndex,recoverySample,filmEdgeReview,reviewFilmEdge,setFilmEdgeBw,reverseFrames,setReverseFrames,reversedRolls}) {
+  dragging,setDragging,prepareFolderDrop,prepare,preparePair,deliveryRef,storyRef,inputRef,folderInputRef,driveControl,onWorkspaceState,onFilmNameChange,onCustomerNameChange,intakeModeControl,driveTransferPanel,driveFolderPanel,rollIntake,localTrialIntake,intakeCounts,prepareReplacement,skipSheetPreparation,allowIntake,correctionRollIndex,recoverySample,filmEdgeReview,reviewFilmEdge,setFilmEdgeBw,reverseFrames,setReverseFrames,reversedRolls,rotateFrame,hideLeader,setHideLeader,hiddenLeaders}) {
   const [view,setView]=React.useState('preview');
   const reviewKey=rolls.map((name,index)=>Number(reviewFilmEdge(name,index).bw)).join('');
   const [showIntake,setShowIntake]=React.useState(false);
@@ -100,7 +100,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
         const canvas=document.createElement('canvas');
         let blob;
         try{
-          await csgRender(canvas,workspace.frames,'delivery',workspace.format,workspace.numbered,rolls[index],customerName,workspace.scanStyle,{scale:.33,signal:controller.signal,bw:reviewFilmEdge(rolls[index],index).bw,orderNumber,rollIndex:correctionRollIndex??index,reverseFrames:Boolean(reversedRolls[index])});
+          await csgRender(canvas,workspace.frames,'delivery',workspace.format,workspace.numbered,rolls[index],customerName,workspace.scanStyle,{scale:.33,signal:controller.signal,bw:reviewFilmEdge(rolls[index],index).bw,orderNumber,rollIndex:correctionRollIndex??index,reverseFrames:Boolean(reversedRolls[index]),hideLeader:Boolean(hiddenLeaders[index])});
           if(!live)return;
           blob=await csgCanvasBlob(canvas,.7);
         }finally{canvas.width=canvas.height=0;}
@@ -110,7 +110,7 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
       if(live)setThumbnails(next);
     })().catch(()=>{});
     return()=>{live=false;controller.abort();urls.forEach(url=>URL.revokeObjectURL(url));};
-  },[view,thumbnailKey,frames,workspaces,reviewKey,orderNumber,correctionRollIndex,reversedRolls]);
+  },[view,thumbnailKey,frames,workspaces,reviewKey,orderNumber,correctionRollIndex,reversedRolls,hiddenLeaders]);
   const hasScans=rolls.some((_,index)=>scanCount(index)>0);
   const summaryKey=JSON.stringify(rolls.map((name,index)=>({name,frames:scanCount(index),ready:Boolean(readyRolls[index]),blank:rollIntake.blankRolls.includes(index)})));
   React.useEffect(()=>{onWorkspaceState?.(JSON.parse(summaryKey));},[summaryKey,onWorkspaceState]);
@@ -174,6 +174,10 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
             <div><span className="cs-setting-label">Frame format</span><div className="cs-segments"><button disabled={working} aria-pressed={format==='full'} className={format==='full'?'active':''} onClick={()=>setFormat('full')}>Full frame</button><button disabled={working} aria-pressed={format==='half'} className={format==='half'?'active':''} onClick={()=>setFormat('half')}>Half frame</button></div></div>
             <label className="cs-numbering"><span>Frame numbers</span><input type="checkbox" role="switch" checked={numbered} disabled={working} onChange={e=>setNumbered(e.target.checked)}/></label>
             <label className="cs-numbering"><span>Reverse frames</span><input type="checkbox" role="switch" checked={reverseFrames} disabled={working||!frames.length} onChange={e=>setReverseFrames(e.target.checked)}/></label>
+            {format==='full'&&frames.length>=37&&frames.length<=39&&
+              <label className="cs-numbering"><span>Simulated leader</span><input type="checkbox" role="switch" checked={!hideLeader} disabled={working} onChange={e=>setHideLeader(!e.target.checked)}/></label>}
+            {frames.length>0&&<ContactSheetFrameOrientation key={selectedRoll+':'+reverseFrames} frames={frames}
+              reverseFrames={reverseFrames} rotateFrame={rotateFrame} working={working}/>}
           </div>
           <footer className="cs-footer">
             <button type="button" className={`cs-confirm ${confirmed?'checked':''}`} aria-pressed={confirmed} disabled={working||!frames.length||!included||Boolean(readyRolls[selectedRoll])} onClick={()=>setConfirmed(!confirmed)}><span className="cs-check-box" aria-hidden="true">{confirmed?<RefreshIcon name="Check" size={12}/>:null}</span>Scans checked</button>
@@ -201,4 +205,40 @@ function ContactSheetStudio({rolls,selectedRoll,workspaces,frames,readyRolls,exc
     </section>
   </>;
 
+}
+
+function ContactSheetFrameOrientation({frames,reverseFrames,working,rotateFrame}) {
+  const [open,setOpen] = React.useState(false);
+  const [index,setIndex] = React.useState(0);
+  const [url,setUrl] = React.useState('');
+  const ordered = React.useMemo(()=>csgOrderedFrames(frames,reverseFrames),[frames,reverseFrames]);
+  const selected = Math.min(index,ordered.length-1);
+  const frame = ordered[selected];
+  const turns = frame?.turns || 0;
+  const blob = frame?.blob;
+
+  React.useEffect(()=>{
+    if(!open||!blob)return;
+    const source = URL.createObjectURL(blob);
+    setUrl(source);
+    return ()=>URL.revokeObjectURL(source);
+  },[open,blob]);
+
+  return <details className="cs-frame-orientation" onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>Rotate individual scans</summary>
+    {open&&frame&&<div style={{display:'grid',gap:8,paddingTop:8}}>
+      <label>Frame<select aria-label="Frame to rotate" value={selected}
+        onChange={event=>setIndex(Number(event.target.value))}>
+        {ordered.map(({name},position)=><option key={position} value={position}>{position+1} · {name}</option>)}
+      </select></label>
+      <div style={{display:'grid',placeItems:'center',height:136,background:'var(--field)',overflow:'hidden'}}>
+        {url&&<img src={url} alt="Selected scan" style={{maxWidth:'min(100%, 132px)',maxHeight:132,transform:`rotate(${turns*90}deg)`}}/>}
+      </div>
+      <div className="cs-segments" role="group" aria-label="Rotate selected scan" style={{flexWrap:'wrap'}}>
+        <button type="button" disabled={working} onClick={()=>rotateFrame(frame,-1)}>Rotate left</button>
+        <button type="button" disabled={working} onClick={()=>rotateFrame(frame,1)}>Rotate right</button>
+        <button type="button" disabled={working||!turns} onClick={()=>rotateFrame(frame,0)}>Reset rotation</button>
+      </div>
+    </div>}
+  </details>;
 }

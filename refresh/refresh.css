@@ -982,3 +982,6 @@ body[data-theme=light] .sl-customer-activity>span[data-activity=order]{backgroun
 .sl-stock-sales-notice>svg{flex:none;color:var(--sl-hover)}
 .sl-handover>.sl-spool-sync-result{margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--field);color:var(--light);line-height:1.45}
 @media(max-width:750px){.sl-stock-summary>.sl-stock-sales-notice{grid-column:1/-1;justify-self:start}}
+
+.sl-theme-swatches{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:520px){.sl-theme-swatches{grid-template-columns:repeat(2,minmax(0,1fr))}}

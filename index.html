@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta name="dispatch-release" content="workshop-v3-contact-sheet-orientation-20261207">
+<head><meta name="dispatch-release" content="workshop-v3-20261209-christmas-special">
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Saujana - Darkroom Dispatch</title>
@@ -266,7 +266,7 @@ input,textarea{
       .registry-detail>div{height:auto!important}
     }
   </style>
-<link rel="stylesheet" href="/refresh/refresh.css?v=workshop-v3-spool-daily-sales-20261128"><script src="/refresh/lucide.js"></script>
+<link rel="stylesheet" href="/refresh/refresh.css?v=20261209-christmas-special"><script src="/refresh/lucide.js"></script>
   <script src="contact-sheet-print.js?v=contact-sheets-20261207-frame-orientation"></script>
   
   <style>
@@ -283,7 +283,7 @@ input,textarea{
 <script type="text/babel" src="contact-sheet-generator.jsx?v=contact-sheets-20261207-frame-orientation"></script>
 <script type="text/babel" src="roll-call.jsx?v=20261114-enrollment"></script>
 <script src="contact-sheet-label.js?v=20261105-drive-edit"></script>
-<script type="text/babel" src="delivery-editor.jsx?v=20261201-replacement-save"></script>
+<script type="text/babel" src="delivery-editor.jsx?v=20261209-christmas-special"></script>
 <script type="text/babel">
 const { useState, useEffect, useRef, useCallback } = React;
 
@@ -866,12 +866,13 @@ function openStaffDelivery(order, onError) {
 const DELIVERY_THEME_OPTIONS = [
   {value:"colour", label:"Colour Negative", accent:"#ff6425", paper:"#f3c3a2", surface:"#180b06"},
   {value:"bw", label:"Black & White", accent:"#eeeae2", paper:"#f3f1eb", surface:"#111111"},
-  {value:"classic", label:"Classic", accent:"#c9a15c", paper:"#ece7db", surface:"#111315"}
+  {value:"classic", label:"Classic", accent:"#c9a15c", paper:"#ece7db", surface:"#111315"},
+  {value:"christmas", label:"Christmas Special", accent:"#244d3c", paper:"#c34435", surface:"#f4f0e7"}
 ];
 
 function normalizeDeliveryTheme(value) {
   const normalized = String(value || "").trim().toLowerCase();
-  return normalized === "bw" || normalized === "classic" ? normalized : "colour";
+  return DELIVERY_THEME_OPTIONS.some(option=>option.value===normalized) ? normalized : "colour";
 }
 
 function baliDeliveryDate(value = new Date()) {
@@ -1219,7 +1220,7 @@ function DeliveryThemePreview({
   compact=false
 }) {
   return (
-    <div className={compact?"sl-delivery-page-art":undefined} style={compact?undefined:css.card}>
+    <div className={compact?"sl-delivery-page-art":undefined} data-delivery-preview-theme={theme.value} style={compact?undefined:css.card}>
       {!compact&&<span style={css.secLabel}>Live Delivery Theme Preview</span>}
       <div style={{
         background:theme.surface,

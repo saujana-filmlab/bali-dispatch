@@ -22,7 +22,7 @@
   function update(key,value){pending.current=null;if(key==='driveLink')setFolderChecked(false);setError('');setDetails(old=>({...old,[key]:value}));}
   function updateExtraEmails(value){pending.current=null;setError('');setDetails(old=>({...old,extraEmailsText:value,extraEmails:value.split(/[,;]+/).map(email=>email.trim()).filter(Boolean)}));}
   function importOriginal(){
-   try{const url=new URL(original);if(url.protocol!=='https:'||url.hostname!=='bali-scans.saujanalab.com'||url.searchParams.get('order')!==orderNumber)throw Error('Use the delivery link for this exact order.');const p=url.searchParams;pending.current=null;setDetails(old=>({...old,name:p.get('name')||old.name,film:p.get('film')||old.film,theme:['colour','classic','bw'].includes(p.get('negative'))?p.get('negative'):'colour',date:dateText(p.get('date'))||old.date}));setError('');}catch(error){setError(error.message||'Check the original delivery link.');}
+   try{const url=new URL(original);if(url.protocol!=='https:'||url.hostname!=='bali-scans.saujanalab.com'||url.searchParams.get('order')!==orderNumber)throw Error('Use the delivery link for this exact order.');const p=url.searchParams;pending.current=null;setDetails(old=>({...old,name:p.get('name')||old.name,film:p.get('film')||old.film,theme:themes.some(item=>item.value===p.get('negative'))?p.get('negative'):'colour',date:dateText(p.get('date'))||old.date}));setError('');}catch(error){setError(error.message||'Check the original delivery link.');}
   }
   const selectedSheet=sheets.find(sheet=>sheet.rollIndex===selected);
   useEffect(()=>{setPreparedFiles({});setPreparedCount(selectedSheet?.frameCount||0);},[selected]);

@@ -20,7 +20,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.min.js"></script>
   <script src="negative-collection.js?v=20261013-no-copy"></script>
-  <script src="delivery-email.js?v=20261012-negatives"></script>
+  <script src="delivery-email.js?v=20261209-christmas-forest"></script>
   <link rel="stylesheet" href="roll-call.css?v=20261025-voucher-dates"/>
   <link rel="stylesheet" href="delivery-editor.css?v=20261105-drive-edit"/>
   <link rel="stylesheet" href="contact-sheet-studio.css?v=20261102-scansauce-layout"/>
@@ -867,7 +867,7 @@ const DELIVERY_THEME_OPTIONS = [
   {value:"colour", label:"Colour Negative", accent:"#ff6425", paper:"#f3c3a2", surface:"#180b06"},
   {value:"bw", label:"Black & White", accent:"#eeeae2", paper:"#f3f1eb", surface:"#111111"},
   {value:"classic", label:"Classic", accent:"#c9a15c", paper:"#ece7db", surface:"#111315"},
-  {value:"christmas", label:"Christmas Special", accent:"#244d3c", paper:"#c34435", surface:"#f4f0e7"}
+  {value:"christmas", label:"Christmas Special", accent:"#f6e8b1", paper:"#f7edda", surface:"#19392c", headline:"#f7edda", nameInk:"#ff483d", button:"#c34435", buttonInk:"#ffffff"}
 ];
 
 function normalizeDeliveryTheme(value) {
@@ -1232,8 +1232,8 @@ function DeliveryThemePreview({
       }}>
         <div style={{display:"flex",justifyContent:"space-between",gap:14,alignItems:"flex-end",marginBottom:15}}>
           <div>
-            <div style={{fontFamily:"'Helvetica Neue',Arial,sans-serif",fontSize:24,fontWeight:800,lineHeight:.95,textTransform:"uppercase",color:theme.accent}}>Your scans are ready,</div>
-            <div style={{fontFamily:"'Helvetica Neue',Arial,sans-serif",fontSize:19,fontWeight:800,textTransform:"uppercase",color:theme.paper,marginTop:5}}>{customerName || "Customer Name"}</div>
+            <div style={{fontFamily:"'Helvetica Neue',Arial,sans-serif",fontSize:24,fontWeight:800,lineHeight:.95,textTransform:"uppercase",color:theme.headline||theme.accent}}>Your scans are ready,</div>
+            <div style={{fontFamily:"'Helvetica Neue',Arial,sans-serif",fontSize:19,fontWeight:800,textTransform:"uppercase",color:theme.nameInk||theme.paper,marginTop:5}}>{customerName || "Customer Name"}</div>
             <div style={{fontSize:8,color:theme.paper,opacity:.62,marginTop:6,letterSpacing:".12em"}}>ORDER {orderNumber || "0000000"}</div>
           </div>
           <span style={{fontSize:8,color:theme.accent,letterSpacing:".16em",textTransform:"uppercase",textAlign:"right"}}>{theme.label}<br/>Saujana Film Lab Bali</span>
@@ -1259,11 +1259,11 @@ function DeliveryThemePreview({
           </div>
         )}
         {driveLink&&!compact ? (
-          <a href={driveLink} target="_blank" rel="noopener" style={{display:"block",marginTop:15,padding:"12px 14px",background:theme.accent,color:theme.surface,textAlign:"center",fontSize:9,fontWeight:800,letterSpacing:".13em",textTransform:"uppercase"}}>
+          <a href={driveLink} target="_blank" rel="noopener" style={{display:"block",marginTop:15,padding:"12px 14px",background:theme.button||theme.accent,color:theme.buttonInk||theme.surface,textAlign:"center",fontSize:9,fontWeight:800,letterSpacing:".13em",textTransform:"uppercase"}}>
             Download full-resolution scans ↗
           </a>
         ) : (
-          <div style={{display:"block",marginTop:15,padding:"12px 14px",background:theme.accent,color:theme.surface,textAlign:"center",fontSize:9,fontWeight:800,letterSpacing:".13em",textTransform:"uppercase",opacity:.72}}>
+          <div style={{display:"block",marginTop:15,padding:"12px 14px",background:theme.button||theme.accent,color:theme.buttonInk||theme.surface,textAlign:"center",fontSize:9,fontWeight:800,letterSpacing:".13em",textTransform:"uppercase",opacity:.72}}>
             Download full-resolution scans
           </div>
         )}

@@ -146,7 +146,10 @@
           <p className="rc-muted">1 paid roll = 1 stamp. Complimentary rolls do not count.</p>
         </div>
         <div className="rc-actions"><a href={cardLink(snapshot.member.cardToken)} target="_blank" rel="noopener noreferrer">View card</a><button onClick={async()=>{await navigator.clipboard.writeText(cardLink(snapshot.member.cardToken));setNotice('Card link copied.');}}>Copy card link</button>
-          {snapshot.member.cardToken&&<button type="button" className="rc-primary" aria-haspopup="dialog" onClick={()=>setSharingGift(true)}>Share Christmas card</button>}
+          {snapshot.member.cardToken&&<button type="button" className="rc-gift-link" aria-haspopup="dialog" onClick={()=>setSharingGift(true)}>
+              <span className="rc-gift-tree" aria-hidden="true">&#x1F384;</span>
+              Share Christmas card
+            </button>}
         </div>
         {snapshot.member.cardToken&&sharingGift&&<ChristmasShare member={snapshot.member} phone={customer.phone} onClose={()=>setSharingGift(false)}/>} 
         <div className="rc-rewards-heading">REWARDS <span>{available(snapshot).length} ready</span></div>

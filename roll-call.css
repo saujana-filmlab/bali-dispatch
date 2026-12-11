@@ -62,3 +62,12 @@
 .registry-order-list{max-height:max(200px,calc(100vh - 440px));overflow-y:auto}
 @media(max-width:760px){.registry-order-list{max-height:none;overflow:visible}}
 @media(max-width:420px){.rc-stamp-controls{grid-template-columns:32px 48px 32px minmax(80px,1fr);gap:4px}}
+
+.rc-share-dialog{width:min(480px,calc(100% - 28px));max-height:calc(100dvh - 28px);box-sizing:border-box;padding:18px;border:1px solid var(--border2);border-radius:8px;background:var(--card,var(--ghost-bg));color:var(--white)}
+.rc-share-dialog::backdrop{background:#090905ac}
+.rc-share-dialog header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.rc-share-dialog h3{margin:0;font:700 19px/1.2 Rubik,Arial,sans-serif}
+.rc-share-dialog .rc-share-recipient{margin:4px 0 12px;color:var(--muted)}
+.rc-staff .rc-share-dialog textarea{width:100%;box-sizing:border-box;resize:vertical;margin-top:5px;padding:9px;border:1px solid var(--border2);border-radius:6px;color:var(--white);background:var(--field);font:13px/1.45 var(--sl-font,Arial,sans-serif)}
+.rc-share-dialog [role=status]{margin:0;color:var(--muted)}
+.rc-staff .rc-share-dialog .rc-share-primary,.rc-staff .rc-share-dialog .rc-primary{background:var(--sl-accent,var(--blue));border-color:var(--sl-accent,var(--blue-l));color:var(--sl-ink,#fff)}

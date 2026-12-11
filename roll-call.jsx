@@ -1,6 +1,6 @@
 (function () {
   const {useState,useEffect,useRef}=React;
-  const cardLink=token=>`${window.ROLL_CALL_BASE || 'https://bali-scans.saujanalab.com'}/roll-call/#token=${encodeURIComponent(token)}`;
+  const cardLink=(token,gift=false)=>`${window.ROLL_CALL_BASE || 'https://bali-scans.saujanalab.com'}/roll-call/${gift?'?theme=christmas&gift=1':''}#token=${encodeURIComponent(token)}`;
   const available=snapshot=>(snapshot?.rewards||[]).filter(reward=>reward.displayStatus==='available');
   const when=value=>new Date(value).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
   const voucherDate=value=>value?new Date(value).toLocaleDateString('en-GB',{timeZone:'Asia/Makassar',day:'2-digit',month:'2-digit',year:'numeric'}):'';
@@ -49,12 +49,39 @@
   function Opening({value,onChange}) {
     return <div className="rc-fields">{[['completedCards','Completed paper cards'],['currentStamps','Stamps on current card'],['unusedRewards','Unused paper rewards']].map(([key,label])=><label key={key}>{label}<input aria-label={label} type="number" min="0" max={key==='currentStamps'?9:1000} step="1" value={value[key]} onChange={event=>onChange({...value,[key]:event.target.value})}/></label>)}</div>;
   }
+  function ChristmasShare({member,phone,onClose}){
+    const dialog=useRef(null);
+    const [notice,setNotice]=useState('');
+    const url=cardLink(member.cardToken,true);
+    const firstName=member.name.trim().split(/\s+/)[0];
+    const greeting=firstName?`Merry Christmas, ${firstName}!`:'Merry Christmas!';
+    const message=`${greeting}\n\nWe wrapped your Roll Call card for Christmas. Every paid roll we develop and scan earns you a stamp. Thanks for keeping film alive with us.\n\n${url}\n\nSuksma,\nSaujana Film Lab Bali`;
+    const number=String(phone||'').replace(/\D/g,'').replace(/^0/,'62');
+    const canWhatsApp=/^[1-9]\d{7,14}$/.test(number);
+    useEffect(()=>{dialog.current.showModal();},[]);
+    async function copy(value,label){
+      try{await navigator.clipboard.writeText(value);setNotice(label+' copied.');}
+      catch{setNotice('Could not copy. You can select the message above.');}
+    }
+    return <dialog ref={dialog} className="rc-share-dialog" aria-label="Share Christmas card" onClose={onClose}>
+      <header><h3>Share Christmas card</h3><button type="button" onClick={()=>dialog.current.close()}>Done</button></header>
+      <p className="rc-share-recipient">{member.name}</p>
+      <label>Message preview<textarea rows="8" readOnly value={message}/></label>
+      <div className="rc-actions">
+        {canWhatsApp&&<a className="rc-share-primary" href={`https://wa.me/${number}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+        <button className={canWhatsApp?'':'rc-primary'} type="button" onClick={()=>copy(message,'Message and link')}>Copy message + link</button>
+        <button type="button" onClick={()=>copy(url,'Christmas gift link')}>Copy link</button>
+      </div>
+      <p role="status">{notice}</p>
+    </dialog>;
+  }
   function CustomerPanel({customer,api}) {
+    const [sharingGift,setSharingGift]=useState(false);
     const state=useRecord(customer.id,null,api),snapshot=state.record?.snapshot;
     const [open,setOpen]=useState(false),[paper,setPaper]=useState({completedCards:0,currentStamps:0,unusedRewards:0});
     const [quantity,setQuantity]=useState(1),[removeQuantity,setRemoveQuantity]=useState(1),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
     const running=useRef(false),pending=useRef(null);
-    useEffect(()=>{setOpen(false);setNotice('');setQuantity(1);setRemoveQuantity(1);pending.current=null;setPaper({completedCards:0,currentStamps:0,unusedRewards:0});},[customer.id]);
+    useEffect(()=>{setSharingGift(false);setOpen(false);setNotice('');setQuantity(1);setRemoveQuantity(1);pending.current=null;setPaper({completedCards:0,currentStamps:0,unusedRewards:0});},[customer.id]);
     async function command(operation,input,message) {
       if(running.current)return;
       running.current=true;setBusy(true);state.setError('');setNotice('');
@@ -118,7 +145,10 @@
           </div>
           <p className="rc-muted">1 paid roll = 1 stamp. Complimentary rolls do not count.</p>
         </div>
-        <div className="rc-actions"><a href={cardLink(snapshot.member.cardToken)} target="_blank" rel="noopener noreferrer">View card</a><button onClick={async()=>{await navigator.clipboard.writeText(cardLink(snapshot.member.cardToken));setNotice('Card link copied.');}}>Copy card link</button></div>
+        <div className="rc-actions"><a href={cardLink(snapshot.member.cardToken)} target="_blank" rel="noopener noreferrer">View card</a><button onClick={async()=>{await navigator.clipboard.writeText(cardLink(snapshot.member.cardToken));setNotice('Card link copied.');}}>Copy card link</button>
+          {snapshot.member.cardToken&&<button type="button" className="rc-primary" aria-haspopup="dialog" onClick={()=>setSharingGift(true)}>Share Christmas card</button>}
+        </div>
+        {snapshot.member.cardToken&&sharingGift&&<ChristmasShare member={snapshot.member} phone={customer.phone} onClose={()=>setSharingGift(false)}/>} 
         <div className="rc-rewards-heading">REWARDS <span>{available(snapshot).length} ready</span></div>
         {ready.length?ready.map(item=>rewardRow(item)):<p className="rc-muted">Next reward at stamp 5 or 10.</p>}
         {!!used.length&&<details className="rc-disclosure"><summary>Used &amp; expired rewards <span>{used.length}</span></summary>{used.map(item=>rewardRow(item))}</details>}
